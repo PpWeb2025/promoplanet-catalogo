@@ -11,4 +11,7 @@ const BADGES = {
   importado:   { label: 'Importado',    bg: '#64748b', emoji: '✈️' },
   kit:         { label: 'Kit',          bg: '#00A8B4', emoji: '🎁' },
   limitado:    { label: 'Edición ltd.', bg: '#be185d', emoji: '🔖' },
+  tinta_azul:  { label: 'Tinta azul',   bg: '#2563eb', emoji: '🖊️' },
+  tinta_negra: { label: 'Tinta negra',  bg: '#374151', emoji: '🖊️' },
+  ninos:       { label: 'Niños',        bg: '#ec4899', emoji: '🧒' },
 };

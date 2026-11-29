@@ -242,6 +242,9 @@
   .prop-card-desc-nombre { font-size: 13px; font-weight: 700; color: #003471; margin-bottom: 2px; line-height: 1.35; }
   .prop-card-desc-codigo { font-size: 10.5px; color: #777; margin-bottom: 10px; }
   .prop-desc-text { font-size: 12px; line-height: 1.75; color: #333; }
+  .prop-specs { margin-top: 8px; font-size: 12px; line-height: 1.6; color: #333; }
+  .prop-specs div { margin: 0; }
+  .prop-specs strong { font-weight: 700; color: #003471; }
 
   /* Miniaturas: grilla 2×2, mismo tile */
   .prop-thumb-strip { display: flex; gap: 6px; flex-wrap: nowrap; }
@@ -551,6 +554,10 @@ let cargaFallida = false;
       productos.forEach(p => {
         const c = porId.get(String(p.id));
         if (!c) return;
+        // Datos técnicos vigentes del catálogo (también para propuestas ya guardadas)
+        p.material = c.material || '';
+        p.medidas  = c.medidas  || '';
+        p.colores  = c.colores  || '';
         const fotos = (c.fotos || [])
           .map(f => typeof f === 'string' ? f : (f && f.driveId) || null)
           .filter(Boolean);
@@ -726,6 +733,22 @@ function propBadgesHtml(badges) {
     return `<span class="prop-badge" style="background:${b.bg}">${b.label}</span>`;
   }).filter(Boolean).join('');
   return pills ? `<div class="prop-badges">${pills}</div>` : '';
+}
+
+// Material, medidas y colores disponibles: se muestran debajo de la descripción.
+// Las líneas sin dato no se muestran.
+function propEspecsHtml(p) {
+  const campos = [
+    ['Material', p.material],
+    ['Medidas', p.medidas],
+    ['Colores disponibles', p.colores],
+  ];
+  const filas = campos
+    .map(([rotulo, valor]) => [rotulo, String(valor == null ? '' : valor).trim()])
+    .filter(([, valor]) => valor)
+    .map(([rotulo, valor]) => `<div><strong>${rotulo}:</strong> ${escHtml(valor)}</div>`)
+    .join('');
+  return filas ? `<div class="prop-specs">${filas}</div>` : '';
 }
 
 function renderProductos() {
@@ -1125,6 +1148,7 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
           ${marcaHtml(p.marca_id)}
           ${propBadgesHtml(p.badges)}
           <div class="prop-desc-text">${descLines || '<span style="color:#bbb">—</span>'}</div>
+          ${propEspecsHtml(p)}
         </div>
       </div>
       <table class="prop-price-table">
