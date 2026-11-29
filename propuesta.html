@@ -128,6 +128,41 @@
   }
   .btn-add-tramo:hover { border-color: var(--celeste); color: var(--celeste); border-style: solid; }
 
+  /* ── PRODUCTO MANUAL (solo dentro de la propuesta) ── */
+  .btn-manual {
+    padding: 0.35rem 0.8rem; border-radius: 6px;
+    border: 1.5px dashed var(--celeste); background: var(--blanco);
+    color: var(--celeste); font-size: 0.8rem; font-weight: 600;
+    cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s;
+  }
+  .btn-manual:hover { border-style: solid; background: var(--celeste); color: var(--blanco); }
+  .productos-header-der { display: flex; align-items: center; gap: 0.75rem; }
+  .tag-manual {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px;
+    background: #fff4d6; color: #8a6100; font-size: 0.68rem; font-weight: 700;
+    letter-spacing: 0.03em; vertical-align: middle;
+  }
+  .modal-manual-caja { width: min(520px, 94vw); max-height: 90vh; overflow-y: auto; }
+  .modal-manual-caja textarea {
+    width: 100%; padding: 8px 10px; margin-bottom: 12px; border: 1px solid #ccd;
+    border-radius: 6px; font-size: .9rem; font-family: 'DM Sans', sans-serif; resize: vertical;
+  }
+  .modal-manual-caja .man-ayuda { font-size: .75rem; color: #777; margin: -8px 0 12px; }
+  .modal-manual-caja .man-bloque-ia {
+    background: #f4f8fb; border: 1px solid #dbe6ef; border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 12px;
+  }
+  .modal-manual-caja .man-bloque-ia textarea { margin-bottom: 8px; }
+  .modal-manual-caja .man-estado { font-size: .78rem; color: #555; margin-left: 8px; }
+  .modal-manual-caja .man-prev img { max-width: 120px; max-height: 120px; border-radius: 6px; border: 1px solid #ccd; margin-bottom: 12px; }
+  .btn-manual-sec {
+    padding: 0.4rem 0.9rem; border-radius: 6px; border: 1.5px solid #003471;
+    background: #fff; color: #003471; font-size: .82rem; font-weight: 600;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
+  }
+  .btn-manual-sec:disabled { opacity: .55; cursor: default; }
+  .btn-manual-sec.ia { background: #003471; color: #fff; }
+
   /* ── ACCIONES ── */
   .acciones-bar {
     position: sticky; bottom: 0; z-index: 50;
@@ -378,7 +413,10 @@
       <div class="card">
         <div class="productos-header">
           <div class="card-title" style="margin-bottom:0;border:none;padding:0">Productos de la propuesta</div>
-          <span class="productos-count" id="prod-count"></span>
+          <div class="productos-header-der">
+            <span class="productos-count" id="prod-count"></span>
+            <button type="button" class="btn-manual" onclick="abrirModalManual()" title="Agrega un producto que no está en el catálogo y no se publica en la web">+ Agregar producto manual</button>
+          </div>
         </div>
         <div id="productos-lista"></div>
       </div>
@@ -603,17 +641,21 @@ async function guardarCliente() {
   try {
     const url    = clienteId ? `/api/clientes/${clienteId}` : '/api/clientes';
     const method = clienteId ? 'PUT' : 'POST';
-    const res = await fetch(url, {
+    const enviarCliente = () => fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
+    let res = await enviarCliente();
 
     if (res.status === 401) {
-      alert('Sesión expirada. Volvé al catálogo, entrá con ?admin nuevamente y regenerá la propuesta.');
-      btn.disabled = false;
-      btn.textContent = 'Guardar cliente';
-      return;
+      const loginOk = await intentarLogin();
+      if (!loginOk) {
+        btn.disabled = false;
+        btn.textContent = 'Guardar cliente';
+        return;
+      }
+      res = await enviarCliente();
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -712,7 +754,8 @@ function renderProductos() {
         </div>
         <div class="producto-info" style="flex:1">
           <div class="producto-nombre">${p.nombre}</div>
-          <div class="producto-codigo">Cód. ${p.codigo}</div>
+          ${p.codigo ? `<div class="producto-codigo">Cód. ${p.codigo}</div>` : ''}
+          ${p.manual ? `<div class="producto-codigo"><span class="tag-manual">Solo en esta propuesta</span></div>` : ''}
           ${marcaHtml(p.marca_id)}
           ${propBadgesHtml(p.badges)}
           <div class="producto-desc-edit">
@@ -1235,7 +1278,205 @@ function imprimirPropuesta() {
 
   window.print();
 }
+
+/* ════════════════════════════════════════════════
+   PRODUCTO MANUAL (vive solo dentro de la propuesta)
+   - No escribe en la tabla de productos ni usa la numeración PP-XXX.
+   - El id es interno ("manual-<hora>") y no se muestra.
+   - Foto: se sube a Drive con el mismo endpoint del admin.
+   - Descripción con IA: reutiliza /api/ia/adaptar del admin.
+════════════════════════════════════════════════ */
+let manualFotoId = null;
+let manualOcupado = false;
+
+function manEl(id) { return document.getElementById(id); }
+
+function manMostrarError(msg) {
+  const el = manEl('man-error');
+  el.textContent = msg;
+  el.hidden = !msg;
+}
+
+function abrirModalManual() {
+  manualFotoId = null;
+  manualOcupado = false;
+  ['man-nombre', 'man-codigo', 'man-fuente', 'man-desc'].forEach(id => { manEl(id).value = ''; });
+  manEl('man-foto-input').value = '';
+  manEl('man-foto-prev').innerHTML = '';
+  manEl('man-foto-estado').textContent = '';
+  manEl('man-ia-estado').textContent = '';
+  manEl('man-btn-ia').disabled = false;
+  manEl('man-btn-agregar').disabled = false;
+  manMostrarError('');
+  manEl('modal-manual').hidden = false;
+  manEl('man-nombre').focus();
+}
+
+function cerrarModalManual() {
+  manEl('modal-manual').hidden = true;
+}
+
+// Hace la llamada y, si la sesión venció (401), pide el login y reintenta una vez.
+async function fetchConLogin(url, armarOpciones) {
+  let res = await fetch(url, armarOpciones());
+  if (res.status === 401) {
+    const ok = await intentarLogin();
+    if (!ok) return null;
+    res = await fetch(url, armarOpciones());
+  }
+  return res;
+}
+
+async function subirFotoManual(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  manMostrarError('');
+  if (file.size > 10 * 1024 * 1024) {
+    manMostrarError('La foto supera los 10 MB. Probá con una más liviana.');
+    input.value = '';
+    return;
+  }
+  const estado = manEl('man-foto-estado');
+  estado.textContent = 'Subiendo foto…';
+  manualOcupado = true;
+  manEl('man-btn-agregar').disabled = true;
+  const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+  const base = manEl('man-nombre').value.trim() || 'producto';
+  try {
+    const res = await fetchConLogin('/api/productos/upload-foto', () => {
+      const fd = new FormData();
+      fd.append('nombre', `Propuesta manual ${base} ${Date.now()}.${ext}`);
+      fd.append('foto', file);
+      return { method: 'POST', body: fd };
+    });
+    if (!res) { estado.textContent = ''; input.value = ''; return; }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.fileId) throw new Error(data.error || 'Error al subir');
+    manualFotoId = data.fileId;
+    estado.textContent = 'Foto subida.';
+    manEl('man-foto-prev').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="">`;
+  } catch (e) {
+    manualFotoId = null;
+    estado.textContent = '';
+    manMostrarError('No se pudo subir la foto. Probá de nuevo.');
+    input.value = '';
+  } finally {
+    manualOcupado = false;
+    manEl('man-btn-agregar').disabled = false;
+  }
+}
+
+async function generarDescripcionManual() {
+  manMostrarError('');
+  const fuente = manEl('man-fuente').value.trim();
+  if (!fuente) {
+    manMostrarError('Pegá el link o el texto del producto para generar la descripción.');
+    return;
+  }
+  const esURL = /^https?:\/\//i.test(fuente);
+  const body = esURL ? { url: fuente } : { texto: fuente };
+  const btn = manEl('man-btn-ia');
+  const estado = manEl('man-ia-estado');
+  btn.disabled = true;
+  estado.textContent = esURL ? 'Leyendo la página…' : 'Procesando con IA…';
+  try {
+    const res = await fetchConLogin('/api/ia/adaptar', () => ({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+    if (!res) { estado.textContent = ''; return; }
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      estado.textContent = '';
+      manMostrarError(e.error || 'No se pudo generar la descripción.');
+      return;
+    }
+    const data = await res.json();
+    manEl('man-desc').value = data.descripcion || '';
+    if (!manEl('man-nombre').value.trim() && data.nombre) manEl('man-nombre').value = data.nombre;
+    estado.textContent = 'Listo. Revisá y corregí el texto si hace falta.';
+  } catch (e) {
+    estado.textContent = '';
+    manMostrarError('Error de conexión. Probá de nuevo.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function agregarProductoManual() {
+  if (manualOcupado) return;
+  const nombre = manEl('man-nombre').value.trim();
+  if (!nombre) {
+    manMostrarError('El nombre es obligatorio.');
+    manEl('man-nombre').focus();
+    return;
+  }
+  const p = {
+    id:             'manual-' + Date.now(),
+    manual:         true,
+    nombre:         escHtml(nombre),
+    codigo:         escHtml(manEl('man-codigo').value.trim()),
+    descripcion:    manEl('man-desc').value.trim(),
+    emoji:          '📦',
+    foto:           manualFotoId || null,
+    fotos:          manualFotoId ? [manualFotoId] : [],
+    cantidad:       '',
+    impresion:      '',
+    precioUnitario: '',
+    total:          '',
+    marca_id:       null,
+    badges:         [],
+  };
+  normalizarProducto(p);
+  productos.push(p);
+  cerrarModalManual();
+  renderProductos();
+  actualizarAcciones();
+  const fila = document.getElementById(`prod-row-${productos.length - 1}`);
+  if (fila) {
+    fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const campoImp = fila.querySelector('.tramo-row input');
+    if (campoImp) campoImp.focus();
+  }
+}
 </script>
+
+<!-- Modal: producto manual (no se guarda en el catálogo) -->
+<div id="modal-manual" class="modal-login-overlay" hidden>
+  <form id="form-manual" class="modal-login-caja modal-manual-caja" onsubmit="return false" onkeydown="if(event.key==='Escape')cerrarModalManual()">
+    <h3>Agregar producto manual</h3>
+    <p>Este producto vive solo dentro de la propuesta. No se publica en la web ni usa códigos del catálogo.</p>
+
+    <label for="man-nombre">Nombre *</label>
+    <input id="man-nombre" type="text" autocomplete="off">
+
+    <label for="man-codigo">Código (opcional)</label>
+    <input id="man-codigo" type="text" autocomplete="off">
+    <p class="man-ayuda">Si lo dejás vacío, la propuesta sale sin código para este producto.</p>
+
+    <label for="man-foto-input">Foto (opcional)</label>
+    <input id="man-foto-input" type="file" accept="image/*" onchange="subirFotoManual(this)">
+    <div id="man-foto-prev" class="man-prev"></div>
+    <p id="man-foto-estado" class="man-ayuda" style="margin-top:-6px"></p>
+
+    <div class="man-bloque-ia">
+      <label for="man-fuente">Descripción con IA (opcional)</label>
+      <textarea id="man-fuente" rows="3" placeholder="Pegá el link de la página del proveedor o el texto del producto"></textarea>
+      <button type="button" id="man-btn-ia" class="btn-manual-sec ia" onclick="generarDescripcionManual()">✨ Generar descripción con IA</button>
+      <span id="man-ia-estado" class="man-estado"></span>
+    </div>
+
+    <label for="man-desc">Descripción</label>
+    <textarea id="man-desc" rows="5" placeholder="Podés escribirla a mano o generarla con IA y corregirla acá"></textarea>
+
+    <p id="man-error" class="modal-login-error" hidden></p>
+    <div class="modal-login-acciones">
+      <button type="button" class="btn btn-sm" style="color:#003471;border-color:#ccd" onclick="cerrarModalManual()">Cancelar</button>
+      <button type="button" id="man-btn-agregar" class="btn btn-sm btn-celeste" onclick="agregarProductoManual()">Agregar a la propuesta</button>
+    </div>
+  </form>
+</div>
 
 <!-- Modal de re-login (sesión vencida) -->
 <div id="modal-login" class="modal-login-overlay" hidden>
