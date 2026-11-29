@@ -413,14 +413,14 @@
   }
   /* CINTA DE CONDICIÓN (sale, nuevo, popular...): esquina superior derecha de la foto */
   .cinta-condicion {
-    position: absolute; top: 0; right: 0; width: 112px; height: 112px;
+    position: absolute; top: 0; right: 0; width: 92px; height: 92px;
     overflow: hidden; pointer-events: none; z-index: 2;
   }
   .cinta-condicion span {
-    position: absolute; top: 22px; right: -38px; width: 142px;
-    transform: rotate(45deg); text-align: center; padding: 4px 0;
-    font-size: 0.58rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
-    color: #fff; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    position: absolute; top: 17px; right: -33px; width: 122px;
+    transform: rotate(45deg); text-align: center; padding: 2px 0;
+    font-size: 0.5rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #fff; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
   }
   /* MARCA BADGE */
   .marca-logo-badge {
@@ -1598,7 +1598,7 @@ const BADGES_CONDICION = ['sale', 'oportunidad', 'nuevo', 'limitado', 'popular']
 const COLOR_CINTA = {
   sale: '#dc2626', oportunidad: '#ea580c', nuevo: '#00858F', limitado: '#be185d', popular: '#d97706',
 };
-const TEXTO_CINTA = { limitado: 'Ed. limitada' };
+const TEXTO_CINTA = { limitado: 'Limitada' };
 
 // Etiquetas de descripción del producto, sobre la foto a la izquierda.
 // max (opcional): cantidad máxima a mostrar; sin max se muestran todas.
@@ -1621,7 +1621,9 @@ function cintaCondicionHtml(badges) {
   const id = BADGES_CONDICION.find(c => badges.includes(c) && BADGES[c]);
   if (!id) return '';
   const texto = TEXTO_CINTA[id] || BADGES[id].label;
-  return `<div class="cinta-condicion"><span style="background:${COLOR_CINTA[id]}">${texto}</span></div>`;
+  // Los textos largos (Oportunidad) se achican un poco para que entren en la cinta
+  const ajuste = texto.length > 9 ? ';font-size:0.44rem;letter-spacing:0.02em' : '';
+  return `<div class="cinta-condicion"><span style="background:${COLOR_CINTA[id]}${ajuste}">${texto}</span></div>`;
 }
 
 // ============================================================
