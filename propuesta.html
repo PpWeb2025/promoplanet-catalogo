@@ -699,11 +699,48 @@ function imgSrc(foto, w = 400) {
   return `/api/drive/imagen/${foto}?w=${w}&fmt=jpg`;
 }
 
+// Red de seguridad para que la propuesta salga liviana: cualquier imagen rasterizada
+// que llegue pesada (más de 150 KB) se redibuja a un máximo de 800 px y se guarda como JPEG.
+// Las imágenes normales del proxy (400 px en JPEG) quedan como vienen, sin recomprimir.
+const UMBRAL_ALIVIANAR_BYTES = 150 * 1024;
+
+function alivianarBlob(blob, maxPx = 800, calidad = 0.8) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const escala = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * escala));
+        const h = Math.max(1, Math.round(img.naturalHeight * escala));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', calidad));
+      } catch {
+        resolve(null);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+
 async function fetchDataUrl(src) {
   try {
     const res = await fetch(src);
     if (!res.ok) return null;
     const blob = await res.blob();
+    if (blob.type.startsWith('image/') && !blob.type.includes('svg') && blob.size > UMBRAL_ALIVIANAR_BYTES) {
+      const liviana = await alivianarBlob(blob);
+      if (liviana) return liviana;
+    }
     return new Promise(resolve => {
       const reader = new FileReader();
       reader.onload  = () => resolve(reader.result);
@@ -715,12 +752,20 @@ async function fetchDataUrl(src) {
   }
 }
 
-function marcaHtml(marca_id) {
+// El logo de marca se muestra a 16 px: se pide al proxy en el ancho mínimo (200 px, JPEG)
+// en lugar del archivo original de Drive.
+function marcaLogoSrc(logo) {
+  if (!logo) return null;
+  const enProxy = String(logo).match(/^(?:https?:\/\/[^/]+)?\/api\/drive\/imagen\/([^/?#]+)/);
+  if (enProxy) return `/api/drive/imagen/${enProxy[1]}?w=200&fmt=jpg`;
+  if (logo.startsWith('http') || logo.startsWith('/')) return logo;
+  return `/api/drive/imagen/${logo}?w=200&fmt=jpg`;
+}
+
+function marcaHtml(marca_id, marcaCache = {}) {
   const m = marca_id && MARCAS_MAP[marca_id];
   if (!m) return '';
-  const logoUrl = m.logo_url
-    ? (m.logo_url.startsWith('http') || m.logo_url.startsWith('/') ? m.logo_url : `/api/drive/imagen/${m.logo_url}`)
-    : null;
+  const logoUrl = marcaCache[marca_id] || marcaLogoSrc(m.logo_url);
   const imgTag = logoUrl ? `<img src="${logoUrl}" alt="${escHtml(m.nombre)}">` : '';
   return `<div class="prod-marca-line">${imgTag}Marca: ${escHtml(m.nombre)}</div>`;
 }
@@ -1084,7 +1129,7 @@ function propHeader(logoSrc = 'logo-pp-color.svg') {
   </div>`;
 }
 
-function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {}, sloganSrc = 'PP_Slogan.png') {
+function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {}, sloganSrc = 'PP_Slogan.png', marcaCache = {}) {
   const cliente = leerClienteForm();
 
   function condBloque(titulo, texto) {
@@ -1145,7 +1190,7 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
         <div class="prop-card-desc">
           <div class="prop-card-desc-nombre">${p.nombre}</div>
           ${p.codigo ? `<div class="prop-card-desc-codigo">Código ${p.codigo}</div>` : ''}
-          ${marcaHtml(p.marca_id)}
+          ${marcaHtml(p.marca_id, marcaCache)}
           ${propBadgesHtml(p.badges)}
           <div class="prop-desc-text">${descLines || '<span style="color:#bbb">—</span>'}</div>
           ${propEspecsHtml(p)}
@@ -1234,9 +1279,17 @@ async function mostrarPropuesta() {
   btn.innerHTML = '⏳ Cargando imágenes...';
 
   const imageCache = {};
+  const marcaCache = {};
+  const marcasUsadas = [...new Set(
+    productos.map(p => p.marca_id).filter(id => id && MARCAS_MAP[id] && MARCAS_MAP[id].logo_url)
+  )];
   const [logoDataUrl, sloganDataUrl, ...imgResults] = await Promise.all([
     fetchDataUrl('logo-pp-color.svg'),
     fetchDataUrl('PP_Slogan.png'),
+    ...marcasUsadas.map(async id => {
+      const dataUrl = await fetchDataUrl(marcaLogoSrc(MARCAS_MAP[id].logo_url));
+      if (dataUrl) marcaCache[id] = dataUrl;
+    }),
     ...productos
       .filter(p => p.foto)
       .map(async p => {
@@ -1260,7 +1313,7 @@ async function mostrarPropuesta() {
     )
   );
 
-  document.getElementById('prop-doc').innerHTML = buildDoc(imageCache, logoSrc, thumbCache, sloganSrc);
+  document.getElementById('prop-doc').innerHTML = buildDoc(imageCache, logoSrc, thumbCache, sloganSrc, marcaCache);
   document.getElementById('vista-editor').style.display    = 'none';
   document.getElementById('vista-propuesta').style.display = 'block';
   window.scrollTo(0, 0);
