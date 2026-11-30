@@ -481,7 +481,10 @@
               </div>
               <input type="file" id="agregar-file-input" accept="image/*" multiple style="display:none" onchange="onSelectFiles(this)">
 
-              <div class="fotos-grid" id="agregar-preview" style="margin-top:1rem;display:none"></div>
+              <div id="agregar-preview-hint" style="margin-top:1rem;font-size:0.78rem;font-weight:600;color:var(--texto);display:none">
+                Arrastrá las fotos para ordenarlas y hacé click en ⭐ para marcar la principal. La principal se muestra primero en el catálogo; las demás siguen el orden de la grilla.
+              </div>
+              <div class="fotos-grid" id="agregar-preview" style="margin-top:0.5rem;display:none"></div>
 
               <div style="margin-top:1rem">
                 <input type="url" id="agregar-url-proveedor"
@@ -647,7 +650,7 @@
 
               <div style="margin-top:1.5rem">
                 <div style="font-size:0.78rem;font-weight:600;margin-bottom:0.75rem;color:var(--texto)">
-                  Fotos — hacé click en ⭐ para marcar la principal
+                  Fotos — arrastralas para ordenarlas y hacé click en ⭐ para marcar la principal
                 </div>
                 <div class="fotos-grid" id="agregar-fotos-confirm"></div>
               </div>
@@ -1193,8 +1196,8 @@ function initFotosDnD(grid, afterDrop) {
   });
 }
 
-function syncAgregarFilesFromDOM() {
-  const items = [...document.querySelectorAll('#agregar-fotos-confirm .foto-item')];
+function syncAgregarFilesFromDOM(gridId = 'agregar-fotos-confirm') {
+  const items = [...document.querySelectorAll('#' + gridId + ' .foto-item')];
   const newOrder = items.map(el => parseInt(el.dataset.fileindex));
   _agregarFiles = newOrder.map(i => _agregarFiles[i]);
   const principalPos = items.findIndex(el => el.classList.contains('principal'));
@@ -1204,7 +1207,13 @@ function syncAgregarFilesFromDOM() {
 }
 
 initFotosDnD(document.getElementById('fotos-preview'));
-initFotosDnD(document.getElementById('agregar-fotos-confirm'), syncAgregarFilesFromDOM);
+initFotosDnD(document.getElementById('agregar-fotos-confirm'), () => syncAgregarFilesFromDOM('agregar-fotos-confirm'));
+// Paso 1 de "Agregar producto": al soltar, se reordena _agregarFiles y se vuelve a dibujar
+// la grilla para que los índices de los botones (⭐ y eliminar) queden actualizados.
+initFotosDnD(document.getElementById('agregar-preview'), () => {
+  syncAgregarFilesFromDOM('agregar-preview');
+  renderAgregarPreview();
+});
 
 // ============================================================
 // SIDEBAR COLLAPSE
@@ -2293,12 +2302,14 @@ function actualizarBtnAnalizar() {
 
 function renderAgregarPreview() {
   const grid = document.getElementById('agregar-preview');
+  const hint = document.getElementById('agregar-preview-hint');
   grid.style.display = _agregarFiles.length ? 'grid' : 'none';
+  if (hint) hint.style.display = _agregarFiles.length ? 'block' : 'none';
   if (!_agregarFiles.length) { actualizarBtnAnalizar(); return; }
   grid.innerHTML = _agregarFiles.map((file, i) => {
     const url = URL.createObjectURL(file);
     const esPrincipal = i === _agregarPrincipalIdx;
-    return `<div class="foto-item${esPrincipal ? ' principal' : ''}">
+    return `<div class="foto-item${esPrincipal ? ' principal' : ''}" draggable="true" data-fileindex="${i}">
       <img src="${url}">
       ${esPrincipal ? '<span class="foto-badge-principal">Principal</span>' : ''}
       <div class="foto-overlay">
@@ -2664,6 +2675,8 @@ function resetAgregar() {
   document.getElementById('agregar-banner-ia').textContent = BANNER_AGREGAR_IA;
   document.getElementById('agregar-preview').innerHTML = '';
   document.getElementById('agregar-preview').style.display = 'none';
+  const _prevHint = document.getElementById('agregar-preview-hint');
+  if (_prevHint) _prevHint.style.display = 'none';
   document.getElementById('agregar-ia-wrap').style.display = 'none';
   document.getElementById('agregar-f-nombre').value = '';
   document.getElementById('agregar-f-categoria').value = '';
