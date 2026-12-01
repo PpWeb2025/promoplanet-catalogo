@@ -111,6 +111,7 @@
   <a href="/" class="topbar-logo"><span>Promo</span><span>Planet</span></a>
   <span class="topbar-title">Propuestas guardadas</span>
   <div class="topbar-actions">
+    <button class="btn" onclick="nuevaPropuestaManual()" title="Propuesta con productos cargados a mano, sin pasar por el catálogo">+ Propuesta con productos manuales</button>
     <button class="btn btn-celeste" onclick="nuevaPropuesta()">+ Nueva propuesta</button>
   </div>
 </div>
@@ -247,6 +248,13 @@ async function eliminarPropuesta(id) {
 function nuevaPropuesta() {
   localStorage.removeItem('pp_propuesta_actual_id');
   window.location.href = '/';
+}
+
+// Abre una propuesta vacía (sin productos del catálogo) para cargar productos manuales.
+function nuevaPropuestaManual() {
+  localStorage.removeItem('pp_propuesta_actual_id');
+  localStorage.removeItem('pp_propuesta_temp');
+  window.location.href = '/propuesta.html';
 }
 
 function escHtml(s) {

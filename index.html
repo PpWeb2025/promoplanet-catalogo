@@ -411,6 +411,17 @@
     font-size: 0.6rem; font-weight: 700; color: #fff; white-space: nowrap;
     letter-spacing: 0.04em; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
   }
+  /* CINTA DE CONDICIÓN (sale, nuevo, popular...): esquina superior derecha de la foto */
+  .cinta-condicion {
+    position: absolute; top: 0; right: 0; width: 92px; height: 92px;
+    overflow: hidden; pointer-events: none; z-index: 2;
+  }
+  .cinta-condicion span {
+    position: absolute; top: 17px; right: -33px; width: 122px;
+    transform: rotate(45deg); text-align: center; padding: 2px 0;
+    font-size: 0.5rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #fff; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
   /* MARCA BADGE */
   .marca-logo-badge {
     position: absolute; bottom: 8px; right: 8px;
@@ -1576,12 +1587,24 @@ const COLOR_BADGE_CATALOGO = {
   nuevo: '#00858F',
   termico: AZUL_BADGE, popular: AZUL_BADGE, kit: AZUL_BADGE, premium: AZUL_BADGE,
   exclusivo: AZUL_BADGE, importado: AZUL_BADGE, corporativo: AZUL_BADGE, limitado: AZUL_BADGE,
+  tinta_azul: AZUL_BADGE, tinta_negra: AZUL_BADGE, ninos: AZUL_BADGE,
 };
 
-// max (opcional): cantidad máxima de insignias a mostrar; sin max se muestran todas
+// Insignias de condición momentánea (no describen el producto): no van como etiqueta común
+// sino en una cinta en la esquina superior derecha de la foto, para que siempre se vean
+// y no compitan con las de descripción (térmico, eco friendly, kit, tinta, etc.).
+// El orden de la lista es la prioridad cuando un producto tiene más de una.
+const BADGES_CONDICION = ['sale', 'oportunidad', 'nuevo', 'limitado', 'popular'];
+const COLOR_CINTA = {
+  sale: '#dc2626', oportunidad: '#ea580c', nuevo: '#00858F', limitado: '#be185d', popular: '#d97706',
+};
+const TEXTO_CINTA = { limitado: 'Limitada' };
+
+// Etiquetas de descripción del producto, sobre la foto a la izquierda.
+// max (opcional): cantidad máxima a mostrar; sin max se muestran todas.
 function badgesHtml(badges, max) {
   if (!badges || !badges.length) return '';
-  const validas = badges.filter(id => BADGES[id]);
+  const validas = badges.filter(id => BADGES[id] && !BADGES_CONDICION.includes(id));
   const visibles = max ? validas.slice(0, max) : validas;
   if (!visibles.length) return '';
   const pills = visibles.map(id => {
@@ -1590,6 +1613,17 @@ function badgesHtml(badges, max) {
     return `<span class="prod-badge" style="background:${bg}">${b.label}</span>`;
   }).join('');
   return `<div class="prod-badges">${pills}</div>`;
+}
+
+// Cinta de condición: muestra solo una (la de mayor prioridad), nunca se recorta.
+function cintaCondicionHtml(badges) {
+  if (!badges || !badges.length) return '';
+  const id = BADGES_CONDICION.find(c => badges.includes(c) && BADGES[c]);
+  if (!id) return '';
+  const texto = TEXTO_CINTA[id] || BADGES[id].label;
+  // Los textos largos (Oportunidad) se achican un poco para que entren en la cinta
+  const ajuste = texto.length > 9 ? ';font-size:0.44rem;letter-spacing:0.02em' : '';
+  return `<div class="cinta-condicion"><span style="background:${COLOR_CINTA[id]}${ajuste}">${texto}</span></div>`;
 }
 
 // ============================================================
@@ -2032,6 +2066,7 @@ function renderProductos(lista) {
             ${fotos.map((_,i) => `<span class="card-carousel-dot${i===0?' active':''}"></span>`).join('')}
           </div>` : ''}
         ${badgesHtml(p.badges, 2)}
+        ${cintaCondicionHtml(p.badges)}
         ${p.marca_id && MARCAS[p.marca_id] && MARCAS[p.marca_id].logo_url
           ? `<div class="marca-logo-badge"><img src="${logoSrc(MARCAS[p.marca_id].logo_url)}" alt="${MARCAS[p.marca_id].nombre}"></div>`
           : ''}
