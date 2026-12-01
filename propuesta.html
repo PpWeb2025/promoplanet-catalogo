@@ -237,6 +237,20 @@
   .prop-price-table tbody tr + tr td { border-top: 1px solid #eee; }
   .prop-price-note { font-size: 10.5px; color: #777; font-style: italic; margin-top: 5px; }
 
+  /* Total del pedido (opcional) */
+  .prop-total-box { margin: 10px 28px 24px; border: 1px solid #e2e6ea; border-radius: 8px; padding: 14px 20px; page-break-inside: avoid; break-inside: avoid; }
+  .prop-product-card:has(+ .prop-total-box) { page-break-after: avoid; break-after: avoid; }
+  .prop-total-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+  .prop-total-label { font-size: 13px; font-weight: 700; color: #003471; text-transform: uppercase; letter-spacing: 0.4px; }
+  .prop-total-monto { font-size: 18px; font-weight: 700; color: #00A8B4; }
+  .prop-total-nota { font-size: 10.5px; color: #777; font-style: italic; margin-top: 4px; text-align: right; }
+
+  /* Casillero "Incluir total del pedido" en el editor */
+  .total-opcion { margin-top: 1rem; padding-top: 0.85rem; border-top: 1px dashed var(--gris-borde); }
+  .total-opcion label { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 600; color: var(--texto); cursor: pointer; }
+  .total-opcion input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--celeste); cursor: pointer; }
+  .total-opcion-nota { font-size: 0.78rem; color: var(--texto-suave); margin: 4px 0 0 24px; line-height: 1.45; }
+
   .prop-spacer-cell { height: 0; }
   .prop-footer-cell { height: 0; }
 
@@ -381,6 +395,13 @@
           <span class="productos-count" id="prod-count"></span>
         </div>
         <div id="productos-lista"></div>
+        <div class="total-opcion">
+          <label>
+            <input type="checkbox" id="chk-total" />
+            Incluir total del pedido
+          </label>
+          <div class="total-opcion-nota">Suma el Total de todas las filas de precio, sin IVA. Usar solo cuando las cantidades ya son las del pedido final.</div>
+        </div>
       </div>
     </div>
 
@@ -535,6 +556,7 @@ let cargaFallida = false;
       if (saved) setClienteForm(JSON.parse(saved));
     } catch(e) {}
   }
+  document.getElementById('chk-total').checked = !!(savedPropuesta && savedPropuesta.cliente_form && savedPropuesta.cliente_form.incluir_total);
   renderProductos();
   actualizarAcciones();
 })();
@@ -929,7 +951,7 @@ async function guardarPropuesta() {
 
   const payload = {
     cliente_id:   clienteId || null,
-    cliente_form: leerClienteForm(),
+    cliente_form: { ...leerClienteForm(), incluir_total: document.getElementById('chk-total').checked },
     productos:    productos,
     estado:       'borrador',
   };
@@ -1000,6 +1022,25 @@ function formatARS(n) {
   const num = parseFloat(n);
   if (isNaN(num)) return '—';
   return '$ ' + num.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function tramosDeProducto(p) {
+  return (Array.isArray(p.tramos) && p.tramos.length)
+    ? p.tramos
+    : [{ impresion: p.impresion, cantidad: p.cantidad, precioUnitario: p.precioUnitario, total: p.total }];
+}
+
+function calcularTotalPedido() {
+  let total = 0;
+  let sinTotal = 0;
+  productos.forEach(p => {
+    tramosDeProducto(p).forEach(t => {
+      const n = parseFloat(t.total);
+      if (isNaN(n)) sinTotal++;
+      else total += n;
+    });
+  });
+  return { total: Math.round(total * 100) / 100, sinTotal };
 }
 
 function todayStr() {
@@ -1096,6 +1137,18 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
     </div>`;
   });
 
+  // ── Total del pedido (solo si está tildado el casillero) ──
+  let totalHtml = '';
+  if (document.getElementById('chk-total').checked) {
+    totalHtml = `<div class="prop-total-box">
+      <div class="prop-total-row">
+        <span class="prop-total-label">Total del pedido</span>
+        <span class="prop-total-monto">${formatARS(calcularTotalPedido().total)}</span>
+      </div>
+      <div class="prop-total-nota">No incluye impuestos nacionales.</div>
+    </div>`;
+  }
+
   const html =
     `<div class="prop-running-header">
       <img src="${logoSrc}" alt="PromoPlanet" style="height:55px;width:auto;display:block">
@@ -1123,6 +1176,7 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
             </div>
           </div>
           ${prodHtml}
+          ${totalHtml}
         </td></tr></tbody>
         <tfoot><tr><td><div class="prop-footer-cell"></div></td></tr></tfoot>
       </table>
@@ -1161,6 +1215,11 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
 ════════════════════════════════════════════════ */
 async function mostrarPropuesta() {
   if (!productos.length) return;
+
+  if (document.getElementById('chk-total').checked) {
+    const { sinTotal } = calcularTotalPedido();
+    if (sinTotal > 0 && !confirm(`Hay ${sinTotal} fila(s) de precio sin total. El total del pedido no las incluye. Aceptar para ver la propuesta igual, Cancelar para volver al editor.`)) return;
+  }
 
   const btn = document.getElementById('btn-preview');
   btn.disabled = true;
