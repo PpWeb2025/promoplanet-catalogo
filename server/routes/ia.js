@@ -397,13 +397,23 @@ ${contenidoFuente}
 
 ## NOMBRE DEL PRODUCTO
 
-PromoPlanet le pone a cada producto un nombre propio, distinto del que usa el proveedor, para que sea fácil de recordar y de distinguir de otros productos parecidos.
-Formato: tipo de producto + rasgo principal si hace falta + una palabra distintiva + un dato clave opcional.
-Ejemplos: "Botella térmica Andes 500", "Libreta A6 Delta", "Mochila porta notebook Ruta", "Cargador inalámbrico Bambú 10W", "Llavero metálico Órbita".
-- La palabra distintiva es un sustantivo en español, corto y fácil de pronunciar: un lugar, un elemento de la naturaleza, un objeto o una idea relacionada con el producto. Nada de palabras en inglés, juegos de palabras ni nombres de personas.
-- El dato clave es opcional y solo se usa si figura en la información del proveedor: capacidad sin unidad (500), formato (A5, A6) o potencia (10W). Nunca lo inventes.
-- Entre 2 y 5 palabras. Solo la primera palabra y la palabra distintiva llevan mayúscula inicial.
-- No puede coincidir con el nombre que usa el proveedor ni copiar su palabra de fantasía. Sin código, sin marca del proveedor y sin colores.
+Reglas de PromoPlanet para el nombre:
+- Elegir un nombre comercial propio para cada producto.
+- Relacionarlo con alguna característica distintiva: forma, material, función o uso.
+- Evitar nombres del proveedor, códigos y denominaciones genéricas.
+
+Para qué sirve: que el producto sea fácil de recordar y de ubicar en el catálogo, y que no se pueda encontrar en Google buscando el nombre que le puso el proveedor.
+
+Cómo armarlo:
+- Corto: tipo de producto + una palabra propia, y si sirve para ubicarlo, un dato clave. Entre 2 y 5 palabras.
+- La palabra propia es un sustantivo en español, corto y fácil de pronunciar, que remite a la característica distintiva del producto (su forma, su material, su función o su uso). Nada de palabras en inglés, juegos de palabras ni nombres de personas.
+- El dato clave es opcional y solo se usa si figura en la información del proveedor: capacidad (500 ml), formato (A5) o potencia (10 W). Nunca lo inventes.
+- No puede coincidir ni parecerse al nombre del proveedor: no copies su palabra de fantasía, su modelo ni el orden de sus palabras. Sin código, sin marca del proveedor y sin colores.
+- Nunca una frase descriptiva larga ("Botella de acero inoxidable con tapa a rosca y doble pared"), ni un nombre genérico que podría ser de cualquier producto ("Botella térmica", "Bolígrafo plástico").
+- Solo la primera palabra y la palabra propia llevan mayúscula inicial.
+
+Ejemplos (el motivo de la palabra propia va entre paréntesis y no forma parte del nombre):
+"Botella térmica Glaciar 500 ml" (mantiene frío), "Libreta Corteza A5" (tapa de corcho), "Mochila Ruta" (para el trayecto diario), "Cargador Bambú 10 W" (base de bambú), "Llavero Órbita" (forma redonda), "Taza Fogón" (para bebidas calientes).
 
 ## DESCRIPCIÓN
 
@@ -643,7 +653,7 @@ ${tieneContexto ? 'Priorizá el nombre y la descripción del proveedor sobre lo 
 
 Respondé con un JSON:
 {
-  "nombre": "Nombre propio para PromoPlanet, distinto del que usa el proveedor: tipo de producto + rasgo principal si hace falta + una palabra distintiva en español + un dato clave opcional (capacidad, formato o potencia, solo si figura en la información del proveedor). Entre 2 y 5 palabras, sin código, marca ni colores. Ejemplo: Botella térmica Andes 500",
+  "nombre": "Nombre comercial propio para PromoPlanet, corto (2 a 5 palabras): tipo de producto + una palabra propia en español relacionada con una característica distintiva (forma, material, función o uso) + un dato clave opcional (por ejemplo 500 ml), solo si figura en la información del proveedor. Que no coincida ni se parezca al nombre del proveedor, sin códigos, sin marca, sin colores y sin denominaciones genéricas ni frases largas. Ejemplo: Botella térmica Glaciar 500 ml",
   "categoria": "ID de categoría de esta lista:\n${catList}",
   "subcategoria": "Nombre exacto de subcategoría de la lista de arriba, o cadena vacía si no aplica"
 }${contextoProveedor}
