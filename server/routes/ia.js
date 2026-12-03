@@ -537,6 +537,8 @@ Respetá esos saltos de línea en el valor del campo "descripcion".
 ## Tu respuesta debe ser un JSON válido con esta estructura exacta:
 {
   "nombre": "Nombre del producto limpio y comercial (sin código ni marca de proveedor)",
+  "nombre_proveedor": "Nombre del producto tal como figura en la información del proveedor, sin cambios, o cadena vacía si no figura",
+  "codigo_proveedor": "Código o SKU del artículo tal como figura en la información del proveedor, o cadena vacía si no figura. Nunca lo inventes",
   "descripcion": "Ver la sección DESCRIPCIÓN de este prompt.",
   "material": "Material principal del producto",
   "medidas": "Medidas formateadas según las reglas de formato, o cadena vacía si no hay.",

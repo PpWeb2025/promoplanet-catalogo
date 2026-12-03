@@ -642,6 +642,14 @@
                   <input type="text" id="agregar-f-proveedor-otro" placeholder="Nombre del proveedor"
                     style="display:none;margin-top:0.5rem;width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
                 </div>
+                <div class="form-group">
+                  <label>Código del proveedor</label>
+                  <input type="text" id="agregar-f-codigo-proveedor" placeholder="Ej: T-1234" style="width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
+                </div>
+                <div class="form-group">
+                  <label>Nombre del proveedor para este artículo</label>
+                  <input type="text" id="agregar-f-nombre-proveedor" placeholder="Como lo llama el proveedor" style="width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
+                </div>
                 <div class="form-group full">
                   <label>Notas internas (no se muestran al cliente)</label>
                   <textarea id="agregar-f-notas" style="min-height:60px"></textarea>
@@ -1004,6 +1012,14 @@
             style="display:none;margin-top:0.5rem;width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
         </div>
         <div class="form-group">
+          <label>Código del proveedor</label>
+          <input type="text" id="f-codigo-proveedor" placeholder="Ej: T-1234" style="width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
+        </div>
+        <div class="form-group">
+          <label>Nombre del proveedor para este artículo</label>
+          <input type="text" id="f-nombre-proveedor" placeholder="Como lo llama el proveedor" style="width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
+        </div>
+        <div class="form-group">
           <label>Estado</label>
           <select id="f-estado">
             <option value="publicado">Publicado</option>
@@ -1305,7 +1321,7 @@ function toggleProveedorOtro() {
 }
 
 function limpiarForm() {
-  ['f-codigo','f-nombre','f-material','f-medidas','f-colores','f-descripcion','f-notas','foto-drive-url'].forEach(id => {
+  ['f-codigo','f-nombre','f-material','f-medidas','f-colores','f-descripcion','f-notas','foto-drive-url','f-codigo-proveedor','f-nombre-proveedor'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -1491,6 +1507,8 @@ async function guardarProducto(estado) {
       ? document.getElementById('f-proveedor-otro').value.trim()
       : document.getElementById('f-proveedor').value,
     precio_proveedor: parseFloat(document.getElementById('f-precio-proveedor').value) || 0,
+    codigo_proveedor: document.getElementById('f-codigo-proveedor').value.trim(),
+    nombre_proveedor: document.getElementById('f-nombre-proveedor').value.trim(),
     notas: document.getElementById('f-notas').value,
     marca_id: parseInt(document.getElementById('f-marca').value) || null,
     drive_code: document.getElementById('foto-drive-url').value,
@@ -1588,7 +1606,7 @@ async function renderTabla(lista) {
     <tr>
       <td><div class="prod-thumb">${thumb}</div></td>
       <td><span style="font-family:'DM Mono',monospace;font-size:0.8rem;color:var(--celeste)">${p.codigo}</span></td>
-      <td><strong>${p.nombre}</strong>${p.proveedor ? `<br><span style="font-size:0.72rem;color:var(--texto-suave)">${p.proveedor}</span>` : ''}</td>
+      <td><strong>${p.nombre}</strong>${(p.proveedor || p.codigo_proveedor) ? `<br><span style="font-size:0.72rem;color:var(--texto-suave)">${[p.proveedor, p.codigo_proveedor].filter(Boolean).join(' · ')}</span>` : ''}</td>
       <td>${catSelectHTML(p.id, p.categoria, p.subcategoria)}</td>
       <td><span class="badge badge-${p.rango === 'economico' ? 'eco' : p.rango === 'premium' ? 'premium' : 'inter'}">${RANGO_NAMES[p.rango] || p.rango}</span></td>
       <td>${p.minimo}</td>
@@ -1750,6 +1768,8 @@ async function editarProducto(id) {
   document.getElementById('f-colores').value = p.colores || '';
   document.getElementById('f-descripcion').value = p.descripcion || '';
   document.getElementById('f-notas').value = p.notas || '';
+  document.getElementById('f-codigo-proveedor').value = p.codigo_proveedor || '';
+  document.getElementById('f-nombre-proveedor').value = p.nombre_proveedor || '';
   const _prov = p.proveedor || '';
   const _provOtroInp = document.getElementById('f-proveedor-otro');
   const _selProv = document.getElementById('f-proveedor');
@@ -2430,6 +2450,8 @@ async function analizarConIA(btn) {
     if (dataURL?.material)    document.getElementById('agregar-f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('agregar-f-medidas').value     = dataURL.medidas;
     if (dataURL?.colores)     document.getElementById('agregar-f-colores').value     = dataURL.colores;
+    if (dataURL?.codigo_proveedor) document.getElementById('agregar-f-codigo-proveedor').value = dataURL.codigo_proveedor;
+    if (dataURL?.nombre_proveedor) document.getElementById('agregar-f-nombre-proveedor').value = dataURL.nombre_proveedor;
 
     // Pre-seleccionar chips con datos de la IA
     const _iaChips = {
@@ -2704,6 +2726,8 @@ function resetAgregar() {
   document.getElementById('agregar-f-proveedor').selectedIndex = 0;
   document.getElementById('agregar-f-proveedor-otro').value = '';
   document.getElementById('agregar-f-proveedor-otro').style.display = 'none';
+  document.getElementById('agregar-f-codigo-proveedor').value = '';
+  document.getElementById('agregar-f-nombre-proveedor').value = '';
   document.getElementById('agregar-f-notas').value = '';
 }
 
@@ -2788,6 +2812,8 @@ async function confirmarAgregarProducto(btn, estadoForzado) {
         tags: badgesCheck.includes('ecofriendly') ? ['eco'] : [],
         proveedor,
         precio_proveedor: parseFloat(document.getElementById('agregar-f-precio-proveedor').value) || null,
+        codigo_proveedor: document.getElementById('agregar-f-codigo-proveedor').value.trim(),
+        nombre_proveedor: document.getElementById('agregar-f-nombre-proveedor').value.trim(),
         notas: document.getElementById('agregar-f-notas').value.trim(),
         descripcion: document.getElementById('agregar-f-descripcion').value.trim(),
         material:    document.getElementById('agregar-f-material').value.trim(),
@@ -2902,6 +2928,8 @@ function cargarEnFormulario() {
   if (_iaData.subcategoria) document.getElementById('f-subcategoria').value = _iaData.subcategoria;
   avisarSinCategoria('f-categoria');
   document.getElementById('f-rango').value = _iaData.rango || '';
+  document.getElementById('f-codigo-proveedor').value = _iaData.codigo_proveedor || '';
+  document.getElementById('f-nombre-proveedor').value = _iaData.nombre_proveedor || '';
 
   ['tecnicas-group','badges-group'].forEach(gid => {
     const field = gid === 'tecnicas-group' ? 'tecnicas' : 'badges';
@@ -3023,6 +3051,11 @@ async function analizarConIAEdicion(btn) {
     if (dataURL?.material)    document.getElementById('f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('f-medidas').value     = dataURL.medidas;
     if (dataURL?.colores)     document.getElementById('f-colores').value     = dataURL.colores;
+    // El código y el nombre del proveedor solo se completan si están vacíos, para no pisar lo cargado.
+    const _codProvEl = document.getElementById('f-codigo-proveedor');
+    if (dataURL?.codigo_proveedor && !_codProvEl.value.trim()) _codProvEl.value = dataURL.codigo_proveedor;
+    const _nomProvEl = document.getElementById('f-nombre-proveedor');
+    if (dataURL?.nombre_proveedor && !_nomProvEl.value.trim()) _nomProvEl.value = dataURL.nombre_proveedor;
     if (dataURL?.rango)       document.getElementById('f-rango').value       = dataURL.rango;
     if (categoria) {
       document.getElementById('f-categoria').value = categoria;

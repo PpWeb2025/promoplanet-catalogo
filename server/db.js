@@ -7,6 +7,7 @@ const KNOWN_COLUMNS = new Set([
   'medidas', 'colores', 'descripcion', 'tecnicas', 'destinatarios', 'ocasiones',
   'proveedor', 'notas', 'drive_code', 'subcategoria', 'estado', 'fecha_carga',
   'emoji', 'badge', 'badges', 'fotos', 'precio_proveedor', 'marca_id', 'created_at',
+  'codigo_proveedor', 'nombre_proveedor',
 ]);
 
 let client;
@@ -105,6 +106,8 @@ async function initDb() {
     "ALTER TABLE productos ADD COLUMN precio_proveedor REAL DEFAULT NULL",
     "ALTER TABLE productos ADD COLUMN marca_id INTEGER DEFAULT NULL",
     "ALTER TABLE productos ADD COLUMN created_at TEXT DEFAULT '2020-01-01'",
+    "ALTER TABLE productos ADD COLUMN codigo_proveedor TEXT DEFAULT ''",
+    "ALTER TABLE productos ADD COLUMN nombre_proveedor TEXT DEFAULT ''",
   ]) {
     try { await client.execute(col); } catch {}
   }
@@ -177,9 +180,16 @@ async function getProductos({ soloPublicados = false, cat = null, q = null } = {
   if (soloPublicados) where.push("estado = 'publicado'");
   if (cat)  { where.push('categoria = ?'); args.push(cat); }
   if (q) {
-    where.push('(nombre LIKE ? OR codigo LIKE ? OR descripcion LIKE ?)');
-    const like = `%${q}%`;
-    args.push(like, like, like);
+    if (soloPublicados) {
+      where.push('(nombre LIKE ? OR codigo LIKE ? OR descripcion LIKE ?)');
+      const like = `%${q}%`;
+      args.push(like, like, like);
+    } else {
+      // En el admin también se busca por el código y el nombre que usa el proveedor.
+      where.push('(nombre LIKE ? OR codigo LIKE ? OR descripcion LIKE ? OR codigo_proveedor LIKE ? OR nombre_proveedor LIKE ?)');
+      const like = `%${q}%`;
+      args.push(like, like, like, like, like);
+    }
   }
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY id DESC';
