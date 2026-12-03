@@ -21,12 +21,81 @@ function fetchTextoDesdeURL(url) {
   return promesa;
 }
 
+// Zecat arma la página con JavaScript: el HTML llega casi vacío. Los datos del producto
+// (nombre, descripción, medidas y colores de cada variante) se leen de su API pública.
+async function leerZecat(url, fetch, signal) {
+  const m = url.match(/zecat\.com\/detalle-producto\/(\d+)/i);
+  if (!m) return null;
+  const res = await fetch(`https://api.zecat.com/V1/generic_product/${m[1]}?on_demand=false`, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PromoPlanetBot/1.0)', Accept: 'application/json' },
+    signal,
+  });
+  if (!res.ok) return null;
+  const g = (await res.json())?.generic_product;
+  if (!g?.name) return null;
+  const variantes = Array.isArray(g.products) ? g.products : [];
+  const colores = [...new Set(variantes.flatMap(p => [1, 2, 3]
+    .filter(i => /^color$/i.test(String(p[`attribute_description_${i}`] || '').trim()))
+    .map(i => String(p[`element_description_${i}`] || '').trim())
+  ).filter(Boolean))];
+  const d = g.dimensions || {};
+  const medidas = [d.length, d.width, d.height].every(v => Number(v) > 0)
+    ? `largo ${d.length} cm, ancho ${d.width} cm, alto ${d.height} cm` : '';
+  return [
+    `Nombre del producto en el catálogo de Zecat: ${g.name}`,
+    g.description ? `Descripción del proveedor: ${g.description}` : '',
+    medidas ? `Medidas del producto informadas por el proveedor: ${medidas}` : '',
+    d.packagingType ? `Presentación: ${d.packagingType}` : '',
+    colores.length ? `Colores disponibles (variantes del proveedor): ${colores.join(', ')}` : '',
+    'Zecat no informa un código de artículo visible: el código del proveedor queda vacío.',
+  ].filter(Boolean).join('\n');
+}
+
+// Datos que la página trae en formato estructurado (JSON-LD) y que la limpieza de
+// HTML borraba junto con los scripts. Muchas tiendas ponen ahí nombre y descripción.
+function extraerJsonLd(html) {
+  const salida = [];
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let datos;
+    try { datos = JSON.parse(m[1].trim()); } catch { continue; }
+    const lista = Array.isArray(datos) ? datos : (datos['@graph'] || [datos]);
+    for (const it of lista) {
+      if (!it || !/product/i.test(String(it['@type'] || ''))) continue;
+      if (it.name) salida.push(`Nombre del producto: ${it.name}`);
+      if (it.description) salida.push(`Descripción: ${decodificarEntidades(String(it.description).replace(/<[^>]+>/g, ' '))}`);
+      if (it.color) salida.push(`Color: ${[].concat(it.color).join(', ')}`);
+      if (it.material) salida.push(`Material: ${[].concat(it.material).join(', ')}`);
+    }
+  }
+  return salida.join('\n');
+}
+
+// Muchos proveedores muestran los colores solo como imágenes o muestras de color.
+// El nombre del color suele estar en el texto alternativo, el título o un atributo de la muestra.
+function extraerTextosDeOpciones(html) {
+  const textos = new Set();
+  for (const m of html.matchAll(/<(?:img|a|span|div|li|button|label|option|input)\b[^>]*>/gi)) {
+    const tag = m[0];
+    const esMuestra = /colou?r|swatch|variant|variante/i.test(tag);
+    for (const a of tag.matchAll(/\b(alt|title|aria-label|data-(?:color|colour|value|name|title|original-title))\s*=\s*"([^"]{2,60})"/gi)) {
+      const attr = a[1].toLowerCase();
+      if (attr === 'alt' || esMuestra || attr.startsWith('data-colo')) textos.add(decodificarEntidades(a[2]).trim());
+    }
+  }
+  const lista = [...textos].filter(t => t && !/^https?:|\.(jpe?g|png|webp|svg)$/i.test(t)).slice(0, 80);
+  return lista.length ? lista.join(' | ') : '';
+}
+
 async function leerPaginaProveedor(url) {
   const { default: fetch } = await import('node-fetch');
   const control = new AbortController();
   const timer = setTimeout(() => control.abort(), TIMEOUT_PROVEEDOR_MS);
   let html;
   try {
+    if (/zecat\.com/i.test(url)) {
+      const zecat = await leerZecat(url, fetch, control.signal).catch(() => null);
+      if (zecat) return zecat;
+    }
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PromoPlanetBot/1.0)' },
       redirect: 'follow',
@@ -41,13 +110,18 @@ async function leerPaginaProveedor(url) {
     clearTimeout(timer);
   }
 
+  const extras = [];
+  const jsonLd = extraerJsonLd(html);
+  if (jsonLd) extras.push(`Datos estructurados de la página:\n${jsonLd}`);
+  const opciones = extraerTextosDeOpciones(extraerContenidoPrincipal(html));
+  if (opciones) extras.push(`Textos de imágenes y opciones de la página (pueden incluir los colores disponibles):\n${opciones}`);
+  const anexo = extras.length ? `\n\n${extras.join('\n\n')}` : '';
+
   // Primero intenta una limpieza más agresiva (sin menú, encabezado ni pie) para que
   // el límite de caracteres se use en la información del producto y no en la navegación.
   const limpio = htmlATexto(extraerContenidoPrincipal(html), true);
-  if (limpio.length >= 300) return limpio.slice(0, LIMITE_TEXTO_PROVEEDOR);
-
-  // Si quedó muy poco texto, la página tiene una estructura distinta: se usa la limpieza básica.
-  return htmlATexto(html, false).slice(0, LIMITE_TEXTO_PROVEEDOR);
+  const texto = limpio.length >= 300 ? limpio : htmlATexto(html, false);
+  return (texto.slice(0, LIMITE_TEXTO_PROVEEDOR) + anexo).trim();
 }
 
 const LIMITE_TEXTO_PROVEEDOR = 12000;
@@ -215,6 +289,19 @@ function responderErrorIA(res, err, etiqueta, mensajeGenerico) {
     return res.status(502).json({ error: 'El modelo de IA configurado no existe o fue dado de baja. Revisá la variable GEMINI_MODEL.' });
   }
   res.status(500).json({ error: mensajeGenerico });
+}
+
+// Arma la casilla "Referencia del proveedor": el nombre del artículo y, solo si existe, el código.
+// El código se descarta si no aparece tal cual en el material del proveedor (la IA no puede inventarlo).
+function armarReferenciaProveedor(datos, fuente) {
+  const nombre = String(datos.nombre_proveedor || '').trim();
+  let codigo = String(datos.codigo_proveedor || '').trim();
+  const normal = t => String(t).toLowerCase().replace(/\s+/g, '');
+  if (codigo && !normal(fuente).includes(normal(codigo))) codigo = '';
+  if (codigo && nombre && normal(nombre).includes(normal(codigo))) codigo = '';
+  delete datos.nombre_proveedor;
+  delete datos.codigo_proveedor;
+  return [nombre, codigo].filter(Boolean).join(' · ');
 }
 
 function sinAcentos(texto) {
@@ -586,6 +673,7 @@ Respetá esos saltos de línea en el valor del campo "descripcion".
 - Capacidad de drinkware: indicarla en ml con punto (473 ml.) además de las medidas físicas si están disponibles.
 
 ### COLORES
+- Buscá los colores disponibles en todo el material del proveedor: el texto, los datos estructurados, las variantes y los textos de imágenes y opciones de la página. Incluí solo nombres de color reales de las variantes del producto, no colores de fotos de ambientación ni del logo de la página.
 - Todos los colores en una sola línea, ordenados alfabéticamente, cada color con mayúscula inicial, separados por coma y espacio: Azul, Blanco, Gris, Naranja, Violeta.
 - Sin conjunción "y" antes del último color.
 - Punto al final de la lista (también si hay un solo color: Negro.).
@@ -595,7 +683,7 @@ Respetá esos saltos de línea en el valor del campo "descripcion".
 {
   "nombre": "Nombre propio para PromoPlanet según la sección NOMBRE DEL PRODUCTO",
   "nombre_proveedor": "Nombre del producto tal como figura en la información del proveedor, sin cambios, o cadena vacía si no figura",
-  "codigo_proveedor": "Código o SKU del artículo tal como figura en la información del proveedor, o cadena vacía si no figura. Nunca lo inventes",
+  "codigo_proveedor": "Código de artículo SOLO si aparece escrito en la información del proveedor junto a una etiqueta como Código, Cód., Art., Artículo, Ref. o SKU. Copialo exacto. Si no aparece así, cadena vacía. Nunca lo inventes ni lo saques de la dirección web ni de números de precio, stock o medidas",
   "descripcion": "Ver la sección DESCRIPCIÓN de este prompt.",
   "material": "Material principal del producto",
   "medidas": "Medidas formateadas según las reglas de formato, o cadena vacía si no hay.",
@@ -617,6 +705,7 @@ Respondé SOLO con el JSON, sin texto adicional antes ni después.`;
       config: { responseMimeType: 'application/json' },
     });
     const json = JSON.parse(response.text);
+    json.referencia_proveedor = armarReferenciaProveedor(json, contenidoFuente);
     await resolverCategoria(ai, json);
     res.json(json);
   } catch (err) {
@@ -655,7 +744,8 @@ Respondé con un JSON:
 {
   "nombre": "Nombre comercial propio para PromoPlanet, corto (2 a 5 palabras): tipo de producto + una palabra propia en español relacionada con una característica distintiva (forma, material, función o uso) + un dato clave opcional (por ejemplo 500 ml), solo si figura en la información del proveedor. Que no coincida ni se parezca al nombre del proveedor, sin códigos, sin marca, sin colores y sin denominaciones genéricas ni frases largas. Ejemplo: Botella térmica Glaciar 500 ml",
   "categoria": "ID de categoría de esta lista:\n${catList}",
-  "subcategoria": "Nombre exacto de subcategoría de la lista de arriba, o cadena vacía si no aplica"
+  "subcategoria": "Nombre exacto de subcategoría de la lista de arriba, o cadena vacía si no aplica",
+  "colores": "Colores del producto que se ven en las fotos (si hay varias variantes, todas), ordenados alfabéticamente, con mayúscula inicial, separados por coma y con punto final. Ejemplo: Azul, Blanco, Negro. Cadena vacía si no se distinguen"
 }${contextoProveedor}
 
 Respondé SOLO con el JSON, sin texto adicional.`;
