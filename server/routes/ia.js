@@ -2,14 +2,44 @@ const router = require('express').Router();
 const { GoogleGenAI, Type } = require('@google/genai');
 const { requireAdmin } = require('../middleware/auth');
 
-async function fetchTextoDesdeURL(url) {
+// Tiempo máximo para leer la página del proveedor. Si no responde, se avisa en lugar de esperar sin límite.
+const TIMEOUT_PROVEEDOR_MS = 15000;
+
+// El botón "Analizar" pide fotos y texto en paralelo, y los dos leen el mismo link.
+// Se guarda la lectura unos minutos para que la página se descargue una sola vez.
+const CACHE_PROVEEDOR_MS = 5 * 60 * 1000;
+const _cacheProveedor = new Map();
+
+function fetchTextoDesdeURL(url) {
+  const ahora = Date.now();
+  for (const [k, v] of _cacheProveedor) if (v.vence < ahora) _cacheProveedor.delete(k);
+  const guardado = _cacheProveedor.get(url);
+  if (guardado) return guardado.promesa;
+  const promesa = leerPaginaProveedor(url);
+  _cacheProveedor.set(url, { promesa, vence: ahora + CACHE_PROVEEDOR_MS });
+  promesa.catch(() => _cacheProveedor.delete(url));
+  return promesa;
+}
+
+async function leerPaginaProveedor(url) {
   const { default: fetch } = await import('node-fetch');
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PromoPlanetBot/1.0)' },
-    redirect: 'follow',
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status} al acceder a ${url}`);
-  const html = await res.text();
+  const control = new AbortController();
+  const timer = setTimeout(() => control.abort(), TIMEOUT_PROVEEDOR_MS);
+  let html;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PromoPlanetBot/1.0)' },
+      redirect: 'follow',
+      signal: control.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} al acceder a ${url}`);
+    html = await res.text();
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error(`la página tardó más de ${TIMEOUT_PROVEEDOR_MS / 1000} segundos en responder`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 
   // Primero intenta una limpieza más agresiva (sin menú, encabezado ni pie) para que
   // el límite de caracteres se use en la información del producto y no en la navegación.
@@ -123,7 +153,7 @@ const CATEGORIA_LISTA = Object.entries(CATEGORIAS)
 // Modelo alternativo que se usa solo si el principal sigue saturado después de los reintentos.
 // Se puede cambiar con la variable GEMINI_MODEL_FALLBACK (vacía = sin respaldo).
 const MODELO_IA_RESPALDO = process.env.GEMINI_MODEL_FALLBACK ?? 'gemini-3.5-flash-lite';
-const ESPERAS_REINTENTO_MS = [1500, 3000, 6000];
+const ESPERAS_REINTENTO_MS = [2000, 4000];
 
 function esSobrecarga(err) {
   return err?.status === 'UNAVAILABLE' || err?.status === 503 || err?.code === 503 ||
@@ -172,7 +202,14 @@ function responderErrorIA(res, err, etiqueta, mensajeGenerico) {
     });
   }
   if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('"code":429')) {
-    return res.status(429).json({ error: 'Se agotó la cuota diaria de la API de Gemini. Volvé a intentar mañana o habilitá facturación en Google Cloud.' });
+    // Google informa qué límite se alcanzó: por minuto o por día.
+    if (/PerDay/i.test(msg)) {
+      return res.status(429).json({ error: 'Se agotó la cuota diaria gratuita de la IA. Se renueva todos los días a las 5 de la mañana (hora de Argentina).', codigo: 'IA_CUOTA_DIA' });
+    }
+    if (/PerMinute/i.test(msg)) {
+      return res.status(429).json({ error: 'Se alcanzó el límite de consultas por minuto de la IA. Esperá un minuto y probá de nuevo.', codigo: 'IA_CUOTA_MINUTO' });
+    }
+    return res.status(429).json({ error: 'Se alcanzó el límite de la IA. Esperá un minuto y probá de nuevo; si sigue fallando, se agotó la cuota del día y se renueva a la madrugada.', codigo: 'IA_CUOTA' });
   }
   if (msg.includes('NOT_FOUND') || msg.includes('"code":404')) {
     return res.status(502).json({ error: 'El modelo de IA configurado no existe o fue dado de baja. Revisá la variable GEMINI_MODEL.' });
@@ -358,6 +395,16 @@ Apropiado para anotar los puntos de una reunión, armar listas de tareas o tomar
 ## Información del proveedor (${fuenteLabel})
 ${contenidoFuente}
 
+## NOMBRE DEL PRODUCTO
+
+PromoPlanet le pone a cada producto un nombre propio, distinto del que usa el proveedor, para que sea fácil de recordar y de distinguir de otros productos parecidos.
+Formato: tipo de producto + rasgo principal si hace falta + una palabra distintiva + un dato clave opcional.
+Ejemplos: "Botella térmica Andes 500", "Libreta A6 Delta", "Mochila porta notebook Ruta", "Cargador inalámbrico Bambú 10W", "Llavero metálico Órbita".
+- La palabra distintiva es un sustantivo en español, corto y fácil de pronunciar: un lugar, un elemento de la naturaleza, un objeto o una idea relacionada con el producto. Nada de palabras en inglés, juegos de palabras ni nombres de personas.
+- El dato clave es opcional y solo se usa si figura en la información del proveedor: capacidad sin unidad (500), formato (A5, A6) o potencia (10W). Nunca lo inventes.
+- Entre 2 y 5 palabras. Solo la primera palabra y la palabra distintiva llevan mayúscula inicial.
+- No puede coincidir con el nombre que usa el proveedor ni copiar su palabra de fantasía. Sin código, sin marca del proveedor y sin colores.
+
 ## DESCRIPCIÓN
 
 La descripción describe el producto como objeto: qué es, de qué está hecho, qué
@@ -536,7 +583,9 @@ Respetá esos saltos de línea en el valor del campo "descripcion".
 
 ## Tu respuesta debe ser un JSON válido con esta estructura exacta:
 {
-  "nombre": "Nombre del producto limpio y comercial (sin código ni marca de proveedor)",
+  "nombre": "Nombre propio para PromoPlanet según la sección NOMBRE DEL PRODUCTO",
+  "nombre_proveedor": "Nombre del producto tal como figura en la información del proveedor, sin cambios, o cadena vacía si no figura",
+  "codigo_proveedor": "Código o SKU del artículo tal como figura en la información del proveedor, o cadena vacía si no figura. Nunca lo inventes",
   "descripcion": "Ver la sección DESCRIPCIÓN de este prompt.",
   "material": "Material principal del producto",
   "medidas": "Medidas formateadas según las reglas de formato, o cadena vacía si no hay.",
@@ -594,7 +643,7 @@ ${tieneContexto ? 'Priorizá el nombre y la descripción del proveedor sobre lo 
 
 Respondé con un JSON:
 {
-  "nombre": "Nombre descriptivo y comercial del producto, sin código ni marca de proveedor, en español",
+  "nombre": "Nombre propio para PromoPlanet, distinto del que usa el proveedor: tipo de producto + rasgo principal si hace falta + una palabra distintiva en español + un dato clave opcional (capacidad, formato o potencia, solo si figura en la información del proveedor). Entre 2 y 5 palabras, sin código, marca ni colores. Ejemplo: Botella térmica Andes 500",
   "categoria": "ID de categoría de esta lista:\n${catList}",
   "subcategoria": "Nombre exacto de subcategoría de la lista de arriba, o cadena vacía si no aplica"
 }${contextoProveedor}
