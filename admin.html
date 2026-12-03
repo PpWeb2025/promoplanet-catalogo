@@ -528,6 +528,7 @@
                 <div class="form-group">
                   <label>Nombre del producto *</label>
                   <input type="text" id="agregar-f-nombre" oninput="actualizarNombresPreview()">
+                  <div id="agregar-nombre-hint" style="display:none;font-size:0.72rem;color:var(--texto-suave);margin-top:0.25rem">Nombre sugerido por la IA. Podés editarlo.</div>
                 </div>
                 <div class="form-group">
                   <label>Categoría *</label>
@@ -900,6 +901,7 @@
         <div class="form-group">
           <label>Nombre del producto *</label>
           <input type="text" id="f-nombre">
+          <div id="f-nombre-hint" style="display:none;font-size:0.72rem;color:var(--texto-suave);margin-top:0.25rem">Nombre sugerido por la IA. Podés editarlo.</div>
         </div>
         <div class="form-group">
           <label>Categoría *</label>
@@ -1331,6 +1333,7 @@ function limpiarForm() {
   });
   const otroinp = document.getElementById('f-proveedor-otro');
   if (otroinp) { otroinp.value = ''; otroinp.style.display = 'none'; }
+  document.getElementById('f-nombre-hint').style.display = 'none';
   actualizarSubcats('');
   document.getElementById('f-minimo').value = '';
   document.getElementById('f-precio-proveedor').value = '';
@@ -2438,6 +2441,7 @@ async function analizarConIA(btn) {
     const subcategoria = origenCat?.subcategoria || '';
 
     document.getElementById('agregar-f-nombre').value = nombre;
+    document.getElementById('agregar-nombre-hint').style.display = nombre ? '' : 'none';
     document.getElementById('agregar-f-categoria').value = categoria;
     actualizarSubcatsAgregar(categoria, subcategoria);
     avisarSinCategoria('agregar-f-categoria');
@@ -2727,6 +2731,7 @@ function resetAgregar() {
   document.getElementById('agregar-f-proveedor-otro').value = '';
   document.getElementById('agregar-f-proveedor-otro').style.display = 'none';
   document.getElementById('agregar-f-codigo-proveedor').value = '';
+  document.getElementById('agregar-nombre-hint').style.display = 'none';
   document.getElementById('agregar-f-nombre-proveedor').value = '';
   document.getElementById('agregar-f-notas').value = '';
 }
@@ -2919,6 +2924,7 @@ function cargarEnFormulario() {
   editandoId = null;
   document.getElementById('modal-prod-title').textContent = 'Nuevo producto';
   document.getElementById('f-nombre').value = _iaData.nombre || '';
+  document.getElementById('f-nombre-hint').style.display = _iaData.nombre ? '' : 'none';
   document.getElementById('f-descripcion').value = _iaData.descripcion || '';
   document.getElementById('f-material').value = _iaData.material || '';
   document.getElementById('f-medidas').value = _iaData.medidas || '';
@@ -3047,6 +3053,7 @@ async function analizarConIAEdicion(btn) {
     const subcategoria = origenCat?.subcategoria || '';
 
     if (nombre)    document.getElementById('f-nombre').value    = nombre;
+    if (nombre)    document.getElementById('f-nombre-hint').style.display = '';
     if (dataURL?.descripcion) document.getElementById('f-descripcion').value = dataURL.descripcion;
     if (dataURL?.material)    document.getElementById('f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('f-medidas').value     = dataURL.medidas;
