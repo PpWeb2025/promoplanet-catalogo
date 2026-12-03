@@ -76,6 +76,37 @@ function extraerJsonLd(html) {
   return salida.join('\n');
 }
 
+// Algunos proveedores (por ejemplo Stocksur) solo muestran la marca en el logo de la foto,
+// pero la nombran en el archivo de la imagen: "..._botella_nomawalk_K103_blanco.jpg".
+const MARCA_ARCHIVOS = 'Nombres de archivo de las imágenes del producto (pueden incluir la marca):';
+function extraerNombresDeImagenes(html) {
+  const nombres = new Set();
+  for (const m of html.matchAll(/<img\b[^>]*\bsrc\s*=\s*"([^"]+)"/gi)) {
+    const archivo = decodeURIComponent(m[1].split('?')[0].split('/').pop() || '')
+      .replace(/\.(jpe?g|png|webp|gif|avif)$/i, '')
+      .replace(/[_\-.]+/g, ' ')
+      .trim();
+    if (archivo.length >= 4 && /[a-z]{3}/i.test(archivo)) nombres.add(archivo);
+  }
+  return [...nombres].slice(0, 30).join(' | ');
+}
+
+// Si la IA no reconoció la marca, la busca en los nombres de archivo de las imágenes.
+// Solo acepta una marca del catálogo que aparezca escrita ahí (sin espacios ni mayúsculas).
+function buscarMarcaEnArchivos(fuente, marcas) {
+  const i = fuente.indexOf(MARCA_ARCHIVOS);
+  if (i < 0) return null;
+  const bloque = fuente.slice(i + MARCA_ARCHIVOS.length).split('\n\n')[0];
+  const compacto = t => sinAcentos(t).replace(/[^a-z0-9]/g, '');
+  const palabras = new Set(sinAcentos(bloque).split(/[^a-z0-9]+/).filter(Boolean));
+  const unido = compacto(bloque);
+  return marcas.find(m => {
+    const c = compacto(m.nombre);
+    if (c.length < 4) return palabras.has(c);
+    return unido.includes(c);
+  }) || null;
+}
+
 // Muchos proveedores muestran los colores solo como imágenes o muestras de color.
 // El nombre del color suele estar en el texto alternativo, el título o un atributo de la muestra.
 function extraerTextosDeOpciones(html) {
@@ -121,6 +152,8 @@ async function leerPaginaProveedor(url) {
   if (jsonLd) extras.push(`Datos estructurados de la página:\n${jsonLd}`);
   const opciones = extraerTextosDeOpciones(extraerContenidoPrincipal(html));
   if (opciones) extras.push(`Textos de imágenes y opciones de la página (pueden incluir los colores disponibles):\n${opciones}`);
+  const archivos = extraerNombresDeImagenes(extraerContenidoPrincipal(html));
+  if (archivos) extras.push(`${MARCA_ARCHIVOS}\n${archivos}`);
   const anexo = extras.length ? `\n\n${extras.join('\n\n')}` : '';
 
   // Primero intenta una limpieza más agresiva (sin menú, encabezado ni pie) para que
@@ -539,7 +572,7 @@ Control: para cada ocasión preguntate "¿la empresa compraría este producto pa
 
 ## MARCA
 
-Si en la información del proveedor figura la marca del producto (no la del proveedor ni la de la tienda) y coincide con una de esta lista, devolvé su nombre exactamente como está en la lista. Si no figura o no coincide con ninguna, devolvé cadena vacía. Nunca la deduzcas de la foto ni la inventes.
+Si en la información del proveedor figura la marca del producto (no la del proveedor ni la de la tienda), ya sea en el texto, en los datos estructurados o en los nombres de archivo de las imágenes, y coincide con una de esta lista, devolvé su nombre exactamente como está en la lista. Si no figura o no coincide con ninguna, devolvé cadena vacía. Nunca la deduzcas de la foto ni la inventes.
 Marcas del catálogo: ${listaMarcas || '(no hay marcas cargadas)'}
 
 ## NOMBRE DEL PRODUCTO
@@ -770,6 +803,10 @@ Respondé SOLO con el JSON, sin texto adicional antes ni después.`;
     const json = JSON.parse(response.text);
     json.referencia_proveedor = armarReferenciaProveedor(json, contenidoFuente);
     normalizarSugerencias(json, marcas);
+    if (!json.marca_id) {
+      const encontrada = buscarMarcaEnArchivos(contenidoFuente, marcas);
+      if (encontrada) { json.marca = encontrada.nombre; json.marca_id = encontrada.id; }
+    }
     await resolverCategoria(ai, json);
     res.json(json);
   } catch (err) {
