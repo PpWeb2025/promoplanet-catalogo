@@ -2445,6 +2445,7 @@ async function analizarConIA(btn) {
     if (dataURL?.medidas)     document.getElementById('agregar-f-medidas').value     = dataURL.medidas;
     if (dataURL?.colores)     document.getElementById('agregar-f-colores').value     = dataURL.colores;
     if (dataURL?.referencia_proveedor) document.getElementById('agregar-f-referencia-proveedor').value = dataURL.referencia_proveedor;
+    if (dataURL?.marca_id && !document.getElementById('agregar-f-marca').value) document.getElementById('agregar-f-marca').value = dataURL.marca_id;
     if (!dataURL?.colores && dataFotos?.colores) document.getElementById('agregar-f-colores').value = dataFotos.colores;
     aplicarProveedorDetectado('agregar-f-proveedor', 'agregar-f-proveedor-otro', urlProveedor);
 
@@ -2953,8 +2954,8 @@ function cargarEnFormulario() {
   document.getElementById('f-referencia-proveedor').value = _iaData.referencia_proveedor || '';
   if (_iaData._url) aplicarProveedorDetectado('f-proveedor', 'f-proveedor-otro', _iaData._url);
 
-  ['tecnicas-group','badges-group'].forEach(gid => {
-    const field = gid === 'tecnicas-group' ? 'tecnicas' : 'badges';
+  if (_iaData.marca_id) document.getElementById('f-marca').value = _iaData.marca_id;
+  [['tecnicas-group','tecnicas'],['badges-group','badges'],['dest-group','destinatarios'],['occ-group','ocasiones']].forEach(([gid, field]) => {
     document.querySelectorAll(`#${gid} .check-chip`).forEach(chip => {
       const val = chip.querySelector('input').value;
       const checked = (_iaData[field] || []).includes(val);
@@ -3077,6 +3078,7 @@ async function analizarConIAEdicion(btn) {
     // La referencia y el proveedor solo se completan si están vacíos, para no pisar lo cargado.
     const _refProvEl = document.getElementById('f-referencia-proveedor');
     if (dataURL?.referencia_proveedor && !_refProvEl.value.trim()) _refProvEl.value = dataURL.referencia_proveedor;
+    if (dataURL?.marca_id && !document.getElementById('f-marca').value) document.getElementById('f-marca').value = dataURL.marca_id;
     if (!dataURL?.colores && dataFotos?.colores && !document.getElementById('f-colores').value.trim()) document.getElementById('f-colores').value = dataFotos.colores;
     aplicarProveedorDetectado('f-proveedor', 'f-proveedor-otro', urlProveedor);
     if (dataURL?.rango)       document.getElementById('f-rango').value       = dataURL.rango;

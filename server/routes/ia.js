@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { GoogleGenAI, Type } = require('@google/genai');
 const { requireAdmin } = require('../middleware/auth');
+const db = require('../db');
 
 // Tiempo máximo para leer la página del proveedor. Si no responde, se avisa en lugar de esperar sin límite.
 const TIMEOUT_PROVEEDOR_MS = 15000;
@@ -46,6 +47,9 @@ async function leerZecat(url, fetch, signal) {
     g.description ? `Descripción del proveedor: ${g.description}` : '',
     medidas ? `Medidas del producto informadas por el proveedor: ${medidas}` : '',
     d.packagingType ? `Presentación: ${d.packagingType}` : '',
+    Array.isArray(g.subattributes) && g.subattributes.length
+      ? `Características del proveedor (pueden incluir la marca): ${g.subattributes.map(s => s?.name).filter(Boolean).join(', ')}` : '',
+    Number(g.price) > 0 ? `Precio unitario de referencia del proveedor: $ ${g.price} (pesos argentinos, sin impuestos)` : '',
     colores.length ? `Colores disponibles (variantes del proveedor): ${colores.join(', ')}` : '',
     'Zecat no informa un código de artículo visible: el código del proveedor queda vacío.',
   ].filter(Boolean).join('\n');
@@ -65,6 +69,8 @@ function extraerJsonLd(html) {
       if (it.description) salida.push(`Descripción: ${decodificarEntidades(String(it.description).replace(/<[^>]+>/g, ' '))}`);
       if (it.color) salida.push(`Color: ${[].concat(it.color).join(', ')}`);
       if (it.material) salida.push(`Material: ${[].concat(it.material).join(', ')}`);
+      const marca = typeof it.brand === 'string' ? it.brand : it.brand?.name;
+      if (marca) salida.push(`Marca: ${marca}`);
     }
   }
   return salida.join('\n');
@@ -304,6 +310,33 @@ function armarReferenciaProveedor(datos, fuente) {
   return [nombre, codigo].filter(Boolean).join(' · ');
 }
 
+const DESTINATARIOS_VALIDOS = ['colaborador', 'cliente', 'directivo'];
+const OCASIONES_VALIDAS = ['onboarding', 'capacitacion', 'reconocimiento', 'evento', 'fechas'];
+
+// Deja solo valores permitidos en destinatarios y ocasiones, y convierte la marca en su id del catálogo.
+function normalizarSugerencias(datos, marcas) {
+  const limpiarLista = (valor, validos) => {
+    const lista = Array.isArray(valor) ? valor : String(valor || '').split(',');
+    const salida = [];
+    for (const v of lista) {
+      let s = sinAcentos(v);
+      if (s === 'eventos') s = 'evento';
+      if (s === 'fechas especiales') s = 'fechas';
+      if (s === 'colaboradores') s = 'colaborador';
+      if (s === 'clientes') s = 'cliente';
+      if (s === 'directivos') s = 'directivo';
+      if (validos.includes(s) && !salida.includes(s)) salida.push(s);
+    }
+    return salida;
+  };
+  datos.destinatarios = limpiarLista(datos.destinatarios, DESTINATARIOS_VALIDOS);
+  datos.ocasiones = limpiarLista(datos.ocasiones, OCASIONES_VALIDAS);
+  const buscada = sinAcentos(datos.marca);
+  const marca = buscada ? marcas.find(m => sinAcentos(m.nombre) === buscada) : null;
+  datos.marca = marca ? marca.nombre : '';
+  datos.marca_id = marca ? marca.id : null;
+}
+
 function sinAcentos(texto) {
   return String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
@@ -406,6 +439,11 @@ router.post('/adaptar', requireAdmin, async (req, res) => {
     texto?.trim() && !textoScraped && !textoManual ? 'texto' : null,
   ].filter(Boolean).join(' + ') || 'texto';
 
+  // Marcas cargadas en el catálogo: la IA solo puede elegir una de estas.
+  let marcas = [];
+  try { marcas = await db.getMarcas(); } catch (err) { console.error('No se pudieron leer las marcas:', err.message); }
+  const listaMarcas = marcas.map(m => m.nombre).filter(Boolean).join(', ');
+
   const prompt = `Sos el asistente de contenido de PromoPlanet, una empresa argentina de productos promocionales corporativos.
 
 Tu tarea es analizar información de un producto de proveedor y adaptarla al estilo editorial de PromoPlanet.
@@ -481,6 +519,28 @@ Apropiado para anotar los puntos de una reunión, armar listas de tareas o tomar
 
 ## Información del proveedor (${fuenteLabel})
 ${contenidoFuente}
+
+## DESTINATARIOS Y OCASIONES
+
+Quien compra es una empresa: el área de Marketing, Compras o Recursos Humanos. Proponé para qué destinatarios y en qué ocasiones esa empresa usaría el producto. Son sugerencias que después se revisan a mano.
+
+Destinatarios (valores permitidos: colaborador, cliente, directivo):
+- colaborador y cliente son los más habituales: proponelos en casi todos los productos de uso cotidiano.
+- directivo solo para productos caros, de marca reconocida, de materiales nobles o de presentación exclusiva (estuches, sets premium). Si el proveedor informa un precio, usalo como referencia: los productos baratos o de entrega masiva nunca llevan directivo.
+- Un producto masivo de bajo costo (bolígrafo plástico, bolsa, llavero simple) va para cliente y colaborador.
+
+Ocasiones (valores permitidos: onboarding, capacitacion, reconocimiento, evento, fechas). Elegí solo las que encajan de forma clara, normalmente entre una y tres:
+- onboarding: kits de bienvenida para una persona que entra a la empresa. Productos para trabajar y del día a día: remeras, cuadernos, bolígrafos, botellas, jarros, auriculares, parlantes, cargadores, soportes para celular o para videollamadas, mochilas.
+- capacitacion: productos que se usan durante una capacitación o como un regalo chico para quienes asisten: cuadernos, libretas, bolígrafos, jarros, vasos, botellas.
+- reconocimiento: regalos para premiar o agradecer al personal. Productos de más valor o más personales: tecnología, sets, termos, botellas térmicas, mochilas, productos de marca.
+- evento: productos masivos o típicos de eventos concretos: tote bags, bolsas ecológicas, bolígrafos, gorras, identificadores, cintas para credencial, portacredenciales, llaveros.
+- fechas: campañas de fechas especiales (Navidad, Año Nuevo, Día de la Madre, Día del Padre, vuelta a clases). Productos para regalar: sets, kits, productos de cocina o de hogar, bienestar, drinkware, tecnología.
+Control: para cada ocasión preguntate "¿la empresa compraría este producto para esa ocasión?". Si no es un sí claro, no la pongas.
+
+## MARCA
+
+Si en la información del proveedor figura la marca del producto (no la del proveedor ni la de la tienda) y coincide con una de esta lista, devolvé su nombre exactamente como está en la lista. Si no figura o no coincide con ninguna, devolvé cadena vacía. Nunca la deduzcas de la foto ni la inventes.
+Marcas del catálogo: ${listaMarcas || '(no hay marcas cargadas)'}
 
 ## NOMBRE DEL PRODUCTO
 
@@ -692,7 +752,10 @@ Respetá esos saltos de línea en el valor del campo "descripcion".
   "subcategoria": "Nombre exacto de una subcategoría de la categoría elegida, o cadena vacía si ninguna aplica",
   "tecnicas": ["array", "con", "técnicas de personalización sugeridas de esta lista: laser, dtf, tampografia, bordado, sublimacion, hotstamping, serigrafia, dtf-textil"],
   "badges": ["array con las etiquetas que apliquen, solo de esta lista: tinta_azul, tinta_negra, ecofriendly, termico, premium, sale, kit, ninos, popular. Condiciones: tinta_azul y tinta_negra solo en productos de escritura y únicamente si el proveedor informa el color de la tinta; ecofriendly solo si lo eco es central en el producto; termico solo si el proveedor informa que mantiene la temperatura; kit solo si es un set de varias piezas; ninos solo si el proveedor indica que es para chicos; premium, sale y popular no se sugieren (no se deducen del producto). No inventes otras etiquetas ni uses sinónimos. Si ninguna aplica con claridad, devolvé un array vacío."],
-  "rango": "economico, intermedio o premium según el perfil del producto"
+  "rango": "economico, intermedio o premium según el perfil del producto",
+  "destinatarios": ["array con los destinatarios que apliquen, según la sección DESTINATARIOS Y OCASIONES: colaborador, cliente, directivo"],
+  "ocasiones": ["array con las ocasiones que apliquen, según la sección DESTINATARIOS Y OCASIONES: onboarding, capacitacion, reconocimiento, evento, fechas"],
+  "marca": "Nombre exacto de la marca de la lista de la sección MARCA, o cadena vacía"
 }
 
 Respondé SOLO con el JSON, sin texto adicional antes ni después.`;
@@ -706,6 +769,7 @@ Respondé SOLO con el JSON, sin texto adicional antes ni después.`;
     });
     const json = JSON.parse(response.text);
     json.referencia_proveedor = armarReferenciaProveedor(json, contenidoFuente);
+    normalizarSugerencias(json, marcas);
     await resolverCategoria(ai, json);
     res.json(json);
   } catch (err) {
