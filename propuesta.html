@@ -163,6 +163,44 @@
   .btn-manual-sec:disabled { opacity: .55; cursor: default; }
   .btn-manual-sec.ia { background: #003471; color: #fff; }
 
+  /* ── FOTOS PROPIAS (solo en esta propuesta) ── */
+  .fotos-linea { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+  .btn-fotos {
+    padding: 0.2rem 0.65rem; border-radius: 6px;
+    border: 1.5px solid var(--gris-borde); background: var(--blanco);
+    color: var(--azul); font-size: 0.75rem; font-weight: 600;
+    cursor: pointer; font-family: 'DM Sans', sans-serif; transition: all 0.15s;
+  }
+  .btn-fotos:hover { border-color: var(--celeste); color: var(--celeste); }
+  .tag-fotos-propias {
+    display: inline-block; padding: 1px 7px; border-radius: 10px;
+    background: #e0f7f9; color: #006d76; font-size: 0.68rem; font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  .modal-fotos-caja { width: min(620px, 94vw); max-height: 90vh; overflow-y: auto; }
+  .fotos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .fotos-tile { border: 1.5px solid #dbe2ea; border-radius: 8px; padding: 6px; background: #fff; position: relative; }
+  .fotos-tile.principal { border-color: var(--celeste); }
+  .fotos-tile .fotos-img { width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: #f7f8fa; border-radius: 6px; overflow: hidden; }
+  .fotos-tile .fotos-img img { width: 100%; height: 100%; object-fit: contain; }
+  .fotos-tile .fotos-rotulo { font-size: 0.68rem; font-weight: 700; color: #006d76; margin-top: 4px; min-height: 1em; }
+  .fotos-tile .fotos-botones { display: flex; gap: 4px; justify-content: space-between; margin-top: 4px; }
+  .fotos-tile .fotos-botones button {
+    flex: 1; padding: 2px 0; border-radius: 5px; border: 1px solid #ccd; background: #fff;
+    color: #003471; font-size: 0.75rem; cursor: pointer; font-family: 'DM Sans', sans-serif;
+  }
+  .fotos-tile .fotos-botones button:hover:not(:disabled) { border-color: var(--celeste); color: var(--celeste); }
+  .fotos-tile .fotos-botones button:disabled { opacity: .35; cursor: default; }
+  .fotos-tile .fotos-botones button.quitar:hover:not(:disabled) { border-color: #c0392b; color: #c0392b; }
+  .fotos-vacio { font-size: .85rem; color: #777; padding: 18px; text-align: center; border: 1.5px dashed #ccd; border-radius: 8px; margin-bottom: 14px; }
+  .fotos-acciones-subir { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .fotos-estado { font-size: .78rem; color: #555; min-height: 1.2em; margin-bottom: 10px; }
+  .btn-link-catalogo {
+    background: none; border: none; padding: 0; color: #003471; text-decoration: underline;
+    font-size: .8rem; cursor: pointer; font-family: 'DM Sans', sans-serif; margin-bottom: 14px;
+  }
+  .btn-link-catalogo:disabled { opacity: .5; cursor: default; }
+
   /* ── ACCIONES ── */
   .acciones-bar {
     position: sticky; bottom: 0; z-index: 50;
@@ -365,6 +403,7 @@
     <div class="topbar-actions">
       <button class="btn btn-sm btn-celeste" style="min-width:118px;justify-content:center" onclick="guardarSinSalir(this)">💾 Guardar</button>
       <button class="btn btn-sm" onclick="guardarYAgregarProductos()">➕ Guardar y agregar productos</button>
+      <button class="btn btn-sm" onclick="guardarComoNueva(this)" title="Guarda lo que ves como una propuesta nueva. La propuesta original queda como estaba la última vez que la guardaste.">⧉ Guardar como nueva</button>
     </div>
   </div>
 
@@ -469,6 +508,7 @@
     <h2>Propuesta comercial</h2>
     <button class="btn btn-sm btn-celeste" style="min-width:118px;justify-content:center" onclick="guardarSinSalir(this)">💾 Guardar</button>
     <button class="btn btn-sm" onclick="guardarYAgregarProductos()">➕ Guardar y agregar productos</button>
+      <button class="btn btn-sm" onclick="guardarComoNueva(this)" title="Guarda lo que ves como una propuesta nueva. La propuesta original queda como estaba la última vez que la guardaste.">⧉ Guardar como nueva</button>
     <button class="btn-imprimir" onclick="imprimirPropuesta()">
       🖨️ Imprimir / Guardar PDF
     </button>
@@ -502,6 +542,8 @@ let productos = [];
 let MARCAS_MAP = {};
 let propuestaId = null;
 let cargaFallida = false;
+// Fotos vigentes del catálogo por id de producto, para "Volver a las fotos del catálogo".
+const FOTOS_CATALOGO = new Map();
 
 /* ════════════════════════════════════════════════
    INIT
@@ -567,6 +609,7 @@ let cargaFallida = false;
 
   // Actualiza foto principal y galería con las fotos vigentes del catálogo:
   // la propuesta guardada conserva las fotos de cuando se armó.
+  // Los productos con fotos propias (cargadas solo para esta propuesta) no se tocan.
   try {
     const catRes = await fetch('/api/productos');
     if (catRes.ok) {
@@ -579,10 +622,9 @@ let cargaFallida = false;
         p.material = c.material || '';
         p.medidas  = c.medidas  || '';
         p.colores  = c.colores  || '';
-        const fotos = (c.fotos || [])
-          .map(f => typeof f === 'string' ? f : (f && f.driveId) || null)
-          .filter(Boolean);
-        if (fotos.length) {
+        const fotos = fotosDeCatalogo(c);
+        FOTOS_CATALOGO.set(String(p.id), fotos);
+        if (fotos.length && !p.fotos_propias) {
           p.fotos = fotos;
           p.foto = fotos[0];
         }
@@ -846,6 +888,10 @@ function renderProductos() {
           <div class="producto-nombre">${p.nombre}</div>
           ${p.codigo ? `<div class="producto-codigo">Cód. ${p.codigo}</div>` : ''}
           ${p.manual ? `<div class="producto-codigo"><span class="tag-manual">Solo en esta propuesta</span></div>` : ''}
+          <div class="fotos-linea">
+            <button type="button" class="btn-fotos" onclick="abrirModalFotos(${i})" title="Cambiar las fotos de este producto solo en esta propuesta">🖼 Cambiar fotos</button>
+            ${p.fotos_propias && !p.manual ? `<span class="tag-fotos-propias">Fotos propias de esta propuesta</span>` : ''}
+          </div>
           ${marcaHtml(p.marca_id)}
           ${propBadgesHtml(p.badges)}
           <div class="producto-desc-edit">
@@ -1124,6 +1170,41 @@ async function guardarYAgregarProductos() {
   if (!ok) return;
   sessionStorage.setItem('pp_modo_propuesta', '1');
   location.href = '/';
+}
+
+// Guarda lo que está en pantalla como una propuesta nueva.
+// La original no se modifica: queda como estaba la última vez que se guardó.
+async function guardarComoNueva(btn) {
+  if (cargaFallida) {
+    alert('No se puede guardar: la propuesta no se cargó completa. Recargá la página e ingresá de nuevo antes de guardar.');
+    return;
+  }
+  if (!productos.length) {
+    alert('Agregá al menos un producto antes de guardar.');
+    return;
+  }
+  const idOriginal = propuestaId;
+  const textoOriginal = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+
+  propuestaId = null;
+  const ok = await guardarPropuesta();
+
+  if (!ok) {
+    propuestaId = idOriginal;
+    if (btn) { btn.disabled = false; btn.textContent = textoOriginal; }
+    return;
+  }
+
+  history.replaceState(null, '', `/propuesta.html?id=${propuestaId}`);
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = `✓ Guardada como #${propuestaId}`;
+    setTimeout(() => { btn.textContent = textoOriginal; }, 2500);
+  }
+  alert(idOriginal
+    ? `Listo: se guardó como propuesta nueva (#${propuestaId}). La propuesta #${idOriginal} quedó como estaba. Desde ahora estás editando la #${propuestaId}.`
+    : `Listo: se guardó como propuesta nueva (#${propuestaId}).`);
 }
 
 /* ════════════════════════════════════════════════
@@ -1416,6 +1497,221 @@ function imprimirPropuesta() {
 }
 
 /* ════════════════════════════════════════════════
+   FOTOS PROPIAS DE UN PRODUCTO (solo en esta propuesta)
+   - Sirven, por ejemplo, para mostrar el producto con el logo del cliente aplicado.
+   - Las fotos se suben a Drive con el mismo endpoint del admin, pero no se
+     asocian al producto: no cambian el catálogo ni se publican en la web.
+   - El producto queda marcado con fotos_propias y, al abrir la propuesta,
+     ya no se reemplazan por las fotos vigentes del catálogo.
+   - En la propuesta pasan por el mismo proxy y la misma compresión que el resto.
+════════════════════════════════════════════════ */
+let fotosIdx = null;       // índice del producto que se está editando
+let fotosTrabajo = [];     // copia de trabajo de las fotos
+let fotosCambio = null;    // null = sin cambios, 'propias' o 'catalogo'
+let fotosOcupado = false;
+
+function fotosDeCatalogo(c) {
+  return (c && c.fotos || [])
+    .map(f => typeof f === 'string' ? f : (f && f.driveId) || null)
+    .filter(Boolean);
+}
+
+function abrirModalFotos(i) {
+  const p = productos[i];
+  if (!p) return;
+  fotosIdx = i;
+  fotosTrabajo = (p.fotos && p.fotos.length) ? [...p.fotos] : (p.foto ? [p.foto] : []);
+  fotosCambio = null;
+  fotosOcupado = false;
+  manEl('fotos-titulo').textContent = `Fotos de ${textoPlano(p.nombre)}`;
+  manEl('fotos-input-agregar').value = '';
+  manEl('fotos-input-reemplazar').value = '';
+  manEl('fotos-estado').textContent = '';
+  manEl('fotos-btn-catalogo').hidden = !!p.manual;
+  manEl('fotos-btn-catalogo').disabled = false;
+  fotosMostrarError('');
+  renderFotosTrabajo();
+  manEl('modal-fotos').hidden = false;
+}
+
+function cerrarModalFotos() {
+  if (fotosOcupado) return;
+  manEl('modal-fotos').hidden = true;
+  fotosIdx = null;
+}
+
+function textoPlano(html) {
+  const d = document.createElement('div');
+  d.innerHTML = html || '';
+  return d.textContent || '';
+}
+
+function fotosMostrarError(msg) {
+  const el = manEl('fotos-error');
+  el.textContent = msg;
+  el.hidden = !msg;
+}
+
+function fotosBloquear(b) {
+  fotosOcupado = b;
+  ['fotos-btn-agregar', 'fotos-btn-reemplazar', 'fotos-btn-aplicar', 'fotos-btn-cancelar', 'fotos-btn-catalogo']
+    .forEach(id => { manEl(id).disabled = b; });
+  manEl('fotos-grid').querySelectorAll('button').forEach(bt => { bt.disabled = b || bt.dataset.off === '1'; });
+}
+
+function renderFotosTrabajo() {
+  const cont = manEl('fotos-grid');
+  if (!fotosTrabajo.length) {
+    cont.innerHTML = `<div class="fotos-vacio" style="grid-column:1/-1">Este producto no tiene fotos. Subí una con los botones de abajo.</div>`;
+    return;
+  }
+  const n = fotosTrabajo.length;
+  cont.innerHTML = fotosTrabajo.map((id, k) => {
+    const src = imgSrc(id, 200);
+    const off = (cond) => cond ? 'disabled data-off="1"' : '';
+    return `<div class="fotos-tile${k === 0 ? ' principal' : ''}">
+      <div class="fotos-img">${src ? `<img src="${src}" alt="">` : ''}</div>
+      <div class="fotos-rotulo">${k === 0 ? 'Foto principal' : (k <= 4 ? `Miniatura ${k}` : 'No se muestra')}</div>
+      <div class="fotos-botones">
+        <button type="button" title="Mover a la izquierda" onclick="moverFoto(${k},-1)" ${off(k === 0)}>◀</button>
+        <button type="button" title="Usar como foto principal" onclick="fotoPrincipal(${k})" ${off(k === 0)}>★</button>
+        <button type="button" title="Mover a la derecha" onclick="moverFoto(${k},1)" ${off(k === n - 1)}>▶</button>
+        <button type="button" class="quitar" title="Quitar esta foto" onclick="quitarFoto(${k})">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function moverFoto(k, delta) {
+  const destino = k + delta;
+  if (destino < 0 || destino >= fotosTrabajo.length) return;
+  [fotosTrabajo[k], fotosTrabajo[destino]] = [fotosTrabajo[destino], fotosTrabajo[k]];
+  fotosCambio = 'propias';
+  renderFotosTrabajo();
+}
+
+function fotoPrincipal(k) {
+  if (k <= 0) return;
+  const [f] = fotosTrabajo.splice(k, 1);
+  fotosTrabajo.unshift(f);
+  fotosCambio = 'propias';
+  renderFotosTrabajo();
+}
+
+function quitarFoto(k) {
+  fotosTrabajo.splice(k, 1);
+  fotosCambio = 'propias';
+  renderFotosTrabajo();
+}
+
+// Achica fotos muy pesadas antes de subirlas (máximo 1600 px, JPEG) para que la subida sea rápida.
+// La propuesta igual las pide al proxy en 400 px y aplica la compresión de siempre.
+async function prepararFotoParaSubir(file) {
+  if (!file.type.startsWith('image/') || file.type.includes('svg') || file.size <= 1024 * 1024) return file;
+  const dataUrl = await alivianarBlob(file, 1600, 0.9);
+  if (!dataUrl) return file;
+  const blob = await (await fetch(dataUrl)).blob();
+  if (blob.size >= file.size) return file;
+  const base = file.name.replace(/\.[^.]+$/, '') || 'foto';
+  return new File([blob], `${base}.jpg`, { type: 'image/jpeg' });
+}
+
+async function subirFotosPropias(input, reemplazar) {
+  const archivos = [...(input.files || [])];
+  input.value = '';
+  if (!archivos.length || fotosIdx === null) return;
+  fotosMostrarError('');
+  const p = productos[fotosIdx];
+  const cliente = document.getElementById('cf-empresa').value.trim() || 'cliente';
+  const nombreProd = textoPlano(p.nombre).trim() || 'producto';
+  const estado = manEl('fotos-estado');
+  const nuevas = [];
+  const fallidas = [];
+  fotosBloquear(true);
+  try {
+    for (let k = 0; k < archivos.length; k++) {
+      const original = archivos[k];
+      estado.textContent = `Subiendo foto ${k + 1} de ${archivos.length}…`;
+      if (original.size > 10 * 1024 * 1024) { fallidas.push(`${original.name} (supera 10 MB)`); continue; }
+      try {
+        const file = await prepararFotoParaSubir(original);
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        const res = await fetchConLogin('/api/productos/upload-foto', () => {
+          const fd = new FormData();
+          fd.append('nombre', `Propuesta ${cliente} ${nombreProd} ${Date.now()}.${ext}`);
+          fd.append('foto', file);
+          return { method: 'POST', body: fd };
+        });
+        if (!res) { fallidas.push(original.name); break; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.fileId) throw new Error(data.error || 'Error al subir');
+        nuevas.push(data.fileId);
+      } catch (e) {
+        fallidas.push(original.name);
+      }
+    }
+  } finally {
+    fotosBloquear(false);
+  }
+  if (nuevas.length) {
+    fotosTrabajo = reemplazar ? nuevas : [...fotosTrabajo, ...nuevas];
+    fotosCambio = 'propias';
+    renderFotosTrabajo();
+    estado.textContent = `${nuevas.length === 1 ? 'Se subió 1 foto' : `Se subieron ${nuevas.length} fotos`}. Tocá "Aplicar" para usarlas en la propuesta.`;
+  } else {
+    estado.textContent = '';
+  }
+  if (fallidas.length) fotosMostrarError(`No se pudieron subir: ${fallidas.join(', ')}. Probá de nuevo.`);
+}
+
+async function volverFotosCatalogo() {
+  if (fotosIdx === null) return;
+  const p = productos[fotosIdx];
+  fotosMostrarError('');
+  let fotos = FOTOS_CATALOGO.get(String(p.id));
+  if (!fotos) {
+    const estado = manEl('fotos-estado');
+    estado.textContent = 'Buscando las fotos del catálogo…';
+    fotosBloquear(true);
+    try {
+      const res = await fetch('/api/productos');
+      if (res.ok) {
+        const catalogo = await res.json();
+        catalogo.forEach(c => FOTOS_CATALOGO.set(String(c.id), fotosDeCatalogo(c)));
+        fotos = FOTOS_CATALOGO.get(String(p.id));
+      }
+    } catch (e) {}
+    fotosBloquear(false);
+    estado.textContent = '';
+  }
+  if (!fotos) {
+    fotosMostrarError('No se encontraron las fotos de este producto en el catálogo.');
+    return;
+  }
+  fotosTrabajo = [...fotos];
+  fotosCambio = 'catalogo';
+  renderFotosTrabajo();
+  manEl('fotos-estado').textContent = 'Se cargaron las fotos del catálogo. Tocá "Aplicar" para usarlas.';
+}
+
+function aplicarFotos() {
+  if (fotosOcupado || fotosIdx === null) return;
+  const p = productos[fotosIdx];
+  if (fotosCambio) {
+    p.fotos = [...fotosTrabajo];
+    p.foto = fotosTrabajo[0] || null;
+    if (fotosCambio === 'catalogo') delete p.fotos_propias;
+    else if (!p.manual) p.fotos_propias = true;
+  }
+  const i = fotosIdx;
+  cerrarModalFotos();
+  renderProductos();
+  actualizarAcciones();
+  const fila = document.getElementById(`prod-row-${i}`);
+  if (fila) fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ════════════════════════════════════════════════
    PRODUCTO MANUAL (vive solo dentro de la propuesta)
    - No escribe en la tabla de productos ni usa la numeración PP-XXX.
    - El id es interno ("manual-<hora>") y no se muestra.
@@ -1610,6 +1906,31 @@ function agregarProductoManual() {
     <div class="modal-login-acciones">
       <button type="button" class="btn btn-sm" style="color:#003471;border-color:#ccd" onclick="cerrarModalManual()">Cancelar</button>
       <button type="button" id="man-btn-agregar" class="btn btn-sm btn-celeste" onclick="agregarProductoManual()">Agregar a la propuesta</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal: fotos propias de un producto (solo en esta propuesta) -->
+<div id="modal-fotos" class="modal-login-overlay" hidden>
+  <form class="modal-login-caja modal-fotos-caja" onsubmit="return false" onkeydown="if(event.key==='Escape')cerrarModalFotos()">
+    <h3 id="fotos-titulo">Fotos del producto</h3>
+    <p>Estas fotos se usan solo en esta propuesta. No cambian el producto ni se publican en el catálogo. La primera es la foto principal y las cuatro siguientes salen como miniaturas.</p>
+
+    <div id="fotos-grid" class="fotos-grid"></div>
+
+    <div class="fotos-acciones-subir">
+      <button type="button" id="fotos-btn-reemplazar" class="btn-manual-sec ia" onclick="manEl('fotos-input-reemplazar').click()">Subir fotos y reemplazar todas</button>
+      <button type="button" id="fotos-btn-agregar" class="btn-manual-sec" onclick="manEl('fotos-input-agregar').click()">+ Agregar fotos</button>
+      <input id="fotos-input-reemplazar" type="file" accept="image/*" multiple hidden onchange="subirFotosPropias(this, true)">
+      <input id="fotos-input-agregar" type="file" accept="image/*" multiple hidden onchange="subirFotosPropias(this, false)">
+    </div>
+    <p id="fotos-estado" class="fotos-estado"></p>
+    <button type="button" id="fotos-btn-catalogo" class="btn-link-catalogo" onclick="volverFotosCatalogo()">Volver a las fotos del catálogo</button>
+
+    <p id="fotos-error" class="modal-login-error" hidden></p>
+    <div class="modal-login-acciones">
+      <button type="button" id="fotos-btn-cancelar" class="btn btn-sm" style="color:#003471;border-color:#ccd" onclick="cerrarModalFotos()">Cancelar</button>
+      <button type="button" id="fotos-btn-aplicar" class="btn btn-sm btn-celeste" onclick="aplicarFotos()">Aplicar</button>
     </div>
   </form>
 </div>

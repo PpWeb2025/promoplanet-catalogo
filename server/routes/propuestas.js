@@ -21,6 +21,25 @@ router.post('/', requireAdmin, async (req, res) => {
   }
 });
 
+// POST /api/propuestas/:id/duplicar — guarda una copia como propuesta nueva.
+// La original no se modifica.
+router.post('/:id/duplicar', requireAdmin, async (req, res) => {
+  const p = await db.getPropuestaById(req.params.id);
+  if (!p) return res.status(404).json({ error: 'No encontrado' });
+  try {
+    const copia = await db.insertPropuesta({
+      cliente_id:     p.cliente_id,
+      cliente_nombre: p.cliente_nombre,
+      estado:         'borrador',
+      productos:      p.productos,
+      cliente_form:   p.cliente_form,
+    });
+    res.status(201).json(copia);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.put('/:id', requireAdmin, async (req, res) => {
   const p = await db.getPropuestaById(req.params.id);
   if (!p) return res.status(404).json({ error: 'No encontrado' });
