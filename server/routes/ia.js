@@ -287,9 +287,84 @@ async function reintentarModelo(ai, params, esperas) {
   }
 }
 
-// Reintenta con el modelo principal y, si sigue saturado, prueba una vez con el de respaldo.
+// ── Groq como IA principal ─────────────────────────────────────────────────────
+// Si existe la variable GROQ_API_KEY, cada consulta va primero a Groq. Si Groq falla
+// (límite, saturación, modelo dado de baja o cualquier error), se usa Gemini como hasta ahora.
+// Sin GROQ_API_KEY todo funciona solo con Gemini.
+// GROQ_MODEL elige el modelo de texto y GROQ_VISION_MODEL el de fotos (vacía = fotos solo con Gemini).
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODELO = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const GROQ_MODELO_FOTOS = process.env.GROQ_VISION_MODEL ?? 'qwen/qwen3.8-27b';
+const GROQ_MAX_FOTOS = 3;
+const GROQ_TIMEOUT_MS = 30000;
+
+// Convierte el pedido en formato Gemini (texto o lista de partes con fotos) al formato de Groq.
+function armarMensajeGroq(contents) {
+  if (typeof contents === 'string') return { contenido: contents, fotos: 0 };
+  const textos = [];
+  const imagenes = [];
+  for (const parte of contents) {
+    if (parte?.inlineData) {
+      if (imagenes.length < GROQ_MAX_FOTOS) {
+        imagenes.push({ type: 'image_url', image_url: { url: `data:${parte.inlineData.mimeType};base64,${parte.inlineData.data}` } });
+      }
+    } else if (parte?.text) {
+      textos.push({ type: 'text', text: parte.text });
+    }
+  }
+  if (!imagenes.length) return { contenido: textos.map(t => t.text).join('\n\n'), fotos: 0 };
+  return { contenido: [...imagenes, ...textos], fotos: imagenes.length };
+}
+
+async function generarConGroq(params) {
+  const { contenido, fotos } = armarMensajeGroq(params.contents);
+  const modelo = fotos ? GROQ_MODELO_FOTOS : GROQ_MODELO;
+  if (!modelo) throw new Error('Groq sin modelo de fotos configurado');
+  const cuerpo = {
+    model: modelo,
+    messages: [{ role: 'user', content: contenido }],
+    temperature: 0.4,
+  };
+  if (params.config?.responseMimeType === 'application/json') cuerpo.response_format = { type: 'json_object' };
+  if (/gpt-oss/i.test(modelo)) cuerpo.reasoning_effort = 'low';
+
+  const control = new AbortController();
+  const corte = setTimeout(() => control.abort(), GROQ_TIMEOUT_MS);
+  try {
+    const res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+      body: JSON.stringify(cuerpo),
+      signal: control.signal,
+    });
+    if (!res.ok) {
+      const detalle = (await res.text().catch(() => '')).slice(0, 300);
+      throw new Error(`Groq HTTP ${res.status} (${modelo}): ${detalle}`);
+    }
+    const data = await res.json();
+    const texto = data?.choices?.[0]?.message?.content;
+    if (!texto) throw new Error(`Groq devolvió una respuesta vacía (${modelo})`);
+    if (cuerpo.response_format) JSON.parse(texto); // si no es JSON válido, se pasa a Gemini
+    return { text: texto, proveedor: 'groq', modelo };
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error(`Groq no respondió en ${GROQ_TIMEOUT_MS / 1000} s (${modelo})`);
+    throw err;
+  } finally {
+    clearTimeout(corte);
+  }
+}
+
+// Primero intenta con Groq (si está configurado). Si falla, sigue con Gemini:
+// reintenta con el modelo principal y, si sigue saturado, prueba una vez con el de respaldo.
 // Si el respaldo también falla, se informa el error original.
 async function generarConReintento(ai, params) {
+  if (process.env.GROQ_API_KEY) {
+    try {
+      return await generarConGroq(params);
+    } catch (err) {
+      console.warn('Groq falló, se usa Gemini:', err.message);
+    }
+  }
   try {
     return await reintentarModelo(ai, params, ESPERAS_REINTENTO_MS);
   } catch (err) {
