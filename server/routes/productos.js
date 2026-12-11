@@ -23,7 +23,7 @@ function _esNuevo(createdAt) {
   const ms = Date.now() - new Date(createdAt).getTime();
   return ms >= 0 && ms < DIAS_NUEVO * 24 * 60 * 60 * 1000;
 }
-const CAMPOS_PRIVADOS = ['precio_proveedor', 'proveedor', 'notas'];
+const CAMPOS_PRIVADOS = ['precio_proveedor', 'proveedor', 'notas', 'codigo_proveedor', 'nombre_proveedor', 'referencia_proveedor'];
 function ocultarCamposPrivados(p) {
   const out = { ...p };
   for (const f of CAMPOS_PRIVADOS) delete out[f];

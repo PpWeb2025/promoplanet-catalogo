@@ -208,6 +208,7 @@ function renderLista(propuestas) {
       <td>
         <div class="td-actions">
           <a href="/propuesta.html?id=${p.id}" target="_blank" class="btn-row">Continuar editando</a>
+          <button class="btn-row" onclick="duplicarPropuesta(${p.id}, this)" title="Crea una copia como propuesta nueva. La original no cambia.">Duplicar</button>
           <button class="btn-row btn-row-danger" onclick="eliminarPropuesta(${p.id})">Eliminar</button>
         </div>
       </td>
@@ -243,6 +244,26 @@ async function eliminarPropuesta(id) {
   if (row) row.remove();
   const tbody = document.querySelector('tbody');
   if (tbody && !tbody.querySelector('tr')) renderLista([]);
+}
+
+// Crea una copia de la propuesta y la abre para editar. La original queda igual.
+async function duplicarPropuesta(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Duplicando…'; }
+  let copia = null;
+  try {
+    let res = await fetch(`/api/propuestas/${id}/duplicar`, { method: 'POST' });
+    if (res.status === 401) {
+      const ok = await iniciarAdmin();
+      if (ok) res = await fetch(`/api/propuestas/${id}/duplicar`, { method: 'POST' });
+    }
+    if (!res.ok) throw new Error(res.status);
+    copia = await res.json();
+  } catch(e) {
+    alert('No se pudo duplicar la propuesta.');
+    if (btn) { btn.disabled = false; btn.textContent = 'Duplicar'; }
+    return;
+  }
+  window.location.href = `/propuesta.html?id=${copia.id}`;
 }
 
 function nuevaPropuesta() {

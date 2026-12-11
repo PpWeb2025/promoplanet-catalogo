@@ -7,6 +7,7 @@ const KNOWN_COLUMNS = new Set([
   'medidas', 'colores', 'descripcion', 'tecnicas', 'destinatarios', 'ocasiones',
   'proveedor', 'notas', 'drive_code', 'subcategoria', 'estado', 'fecha_carga',
   'emoji', 'badge', 'badges', 'fotos', 'precio_proveedor', 'marca_id', 'created_at',
+  'codigo_proveedor', 'nombre_proveedor', 'referencia_proveedor',
 ]);
 
 let client;
@@ -105,8 +106,28 @@ async function initDb() {
     "ALTER TABLE productos ADD COLUMN precio_proveedor REAL DEFAULT NULL",
     "ALTER TABLE productos ADD COLUMN marca_id INTEGER DEFAULT NULL",
     "ALTER TABLE productos ADD COLUMN created_at TEXT DEFAULT '2020-01-01'",
+    "ALTER TABLE productos ADD COLUMN codigo_proveedor TEXT DEFAULT ''",
+    "ALTER TABLE productos ADD COLUMN nombre_proveedor TEXT DEFAULT ''",
+    "ALTER TABLE productos ADD COLUMN referencia_proveedor TEXT DEFAULT ''",
   ]) {
     try { await client.execute(col); } catch {}
+  }
+
+  // El código y el nombre del proveedor se unificaron en una sola casilla (referencia_proveedor).
+  // Pasa lo que había en las dos columnas viejas y después las vacía, así no se vuelve a copiar.
+  try {
+    await client.execute(`
+      UPDATE productos SET referencia_proveedor = TRIM(
+        COALESCE(nombre_proveedor, '') ||
+        CASE WHEN COALESCE(nombre_proveedor, '') != '' AND COALESCE(codigo_proveedor, '') != '' THEN ' · ' ELSE '' END ||
+        COALESCE(codigo_proveedor, '')
+      )
+      WHERE COALESCE(referencia_proveedor, '') = ''
+        AND (COALESCE(nombre_proveedor, '') != '' OR COALESCE(codigo_proveedor, '') != '')
+    `);
+    await client.execute("UPDATE productos SET nombre_proveedor = '', codigo_proveedor = '' WHERE COALESCE(nombre_proveedor, '') != '' OR COALESCE(codigo_proveedor, '') != ''");
+  } catch (err) {
+    console.error('Migración referencia_proveedor:', err.message);
   }
 
   const migracionCats = [
@@ -177,9 +198,16 @@ async function getProductos({ soloPublicados = false, cat = null, q = null } = {
   if (soloPublicados) where.push("estado = 'publicado'");
   if (cat)  { where.push('categoria = ?'); args.push(cat); }
   if (q) {
-    where.push('(nombre LIKE ? OR codigo LIKE ? OR descripcion LIKE ?)');
-    const like = `%${q}%`;
-    args.push(like, like, like);
+    if (soloPublicados) {
+      where.push('(nombre LIKE ? OR codigo LIKE ? OR descripcion LIKE ?)');
+      const like = `%${q}%`;
+      args.push(like, like, like);
+    } else {
+      // En el admin también se busca por el código y el nombre que usa el proveedor.
+      where.push('(nombre LIKE ? OR codigo LIKE ? OR descripcion LIKE ? OR referencia_proveedor LIKE ?)');
+      const like = `%${q}%`;
+      args.push(like, like, like, like);
+    }
   }
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY id DESC';

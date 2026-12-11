@@ -528,6 +528,7 @@
                 <div class="form-group">
                   <label>Nombre del producto *</label>
                   <input type="text" id="agregar-f-nombre" oninput="actualizarNombresPreview()">
+                  <div id="agregar-nombre-hint" style="display:none;font-size:0.72rem;color:var(--texto-suave);margin-top:0.25rem">Nombre sugerido por la IA. Podés editarlo.</div>
                 </div>
                 <div class="form-group">
                   <label>Categoría *</label>
@@ -641,6 +642,10 @@
                   </select>
                   <input type="text" id="agregar-f-proveedor-otro" placeholder="Nombre del proveedor"
                     style="display:none;margin-top:0.5rem;width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
+                </div>
+                <div class="form-group">
+                  <label>Referencia del proveedor</label>
+                  <input type="text" id="agregar-f-referencia-proveedor" placeholder="Nombre y/o código del artículo en el proveedor" style="width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
                 </div>
                 <div class="form-group full">
                   <label>Notas internas (no se muestran al cliente)</label>
@@ -892,6 +897,7 @@
         <div class="form-group">
           <label>Nombre del producto *</label>
           <input type="text" id="f-nombre">
+          <div id="f-nombre-hint" style="display:none;font-size:0.72rem;color:var(--texto-suave);margin-top:0.25rem">Nombre sugerido por la IA. Podés editarlo.</div>
         </div>
         <div class="form-group">
           <label>Categoría *</label>
@@ -1002,6 +1008,10 @@
           </select>
           <input type="text" id="f-proveedor-otro" placeholder="Nombre del proveedor"
             style="display:none;margin-top:0.5rem;width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
+        </div>
+        <div class="form-group">
+          <label>Referencia del proveedor</label>
+          <input type="text" id="f-referencia-proveedor" placeholder="Nombre y/o código del artículo en el proveedor" style="width:100%;padding:0.6rem 0.875rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.88rem;box-sizing:border-box">
         </div>
         <div class="form-group">
           <label>Estado</label>
@@ -1305,7 +1315,7 @@ function toggleProveedorOtro() {
 }
 
 function limpiarForm() {
-  ['f-codigo','f-nombre','f-material','f-medidas','f-colores','f-descripcion','f-notas','foto-drive-url'].forEach(id => {
+  ['f-codigo','f-nombre','f-material','f-medidas','f-colores','f-descripcion','f-notas','foto-drive-url','f-referencia-proveedor'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -1315,6 +1325,7 @@ function limpiarForm() {
   });
   const otroinp = document.getElementById('f-proveedor-otro');
   if (otroinp) { otroinp.value = ''; otroinp.style.display = 'none'; }
+  document.getElementById('f-nombre-hint').style.display = 'none';
   actualizarSubcats('');
   document.getElementById('f-minimo').value = '';
   document.getElementById('f-precio-proveedor').value = '';
@@ -1491,6 +1502,7 @@ async function guardarProducto(estado) {
       ? document.getElementById('f-proveedor-otro').value.trim()
       : document.getElementById('f-proveedor').value,
     precio_proveedor: parseFloat(document.getElementById('f-precio-proveedor').value) || 0,
+    referencia_proveedor: document.getElementById('f-referencia-proveedor').value.trim(),
     notas: document.getElementById('f-notas').value,
     marca_id: parseInt(document.getElementById('f-marca').value) || null,
     drive_code: document.getElementById('foto-drive-url').value,
@@ -1588,7 +1600,7 @@ async function renderTabla(lista) {
     <tr>
       <td><div class="prod-thumb">${thumb}</div></td>
       <td><span style="font-family:'DM Mono',monospace;font-size:0.8rem;color:var(--celeste)">${p.codigo}</span></td>
-      <td><strong>${p.nombre}</strong>${p.proveedor ? `<br><span style="font-size:0.72rem;color:var(--texto-suave)">${p.proveedor}</span>` : ''}</td>
+      <td><strong>${p.nombre}</strong>${(p.proveedor || p.referencia_proveedor) ? `<br><span style="font-size:0.72rem;color:var(--texto-suave)">${[p.proveedor, p.referencia_proveedor].filter(Boolean).join(' · ')}</span>` : ''}</td>
       <td>${catSelectHTML(p.id, p.categoria, p.subcategoria)}</td>
       <td><span class="badge badge-${p.rango === 'economico' ? 'eco' : p.rango === 'premium' ? 'premium' : 'inter'}">${RANGO_NAMES[p.rango] || p.rango}</span></td>
       <td>${p.minimo}</td>
@@ -1750,6 +1762,7 @@ async function editarProducto(id) {
   document.getElementById('f-colores').value = p.colores || '';
   document.getElementById('f-descripcion').value = p.descripcion || '';
   document.getElementById('f-notas').value = p.notas || '';
+  document.getElementById('f-referencia-proveedor').value = p.referencia_proveedor || '';
   const _prov = p.proveedor || '';
   const _provOtroInp = document.getElementById('f-proveedor-otro');
   const _selProv = document.getElementById('f-proveedor');
@@ -2418,6 +2431,7 @@ async function analizarConIA(btn) {
     const subcategoria = origenCat?.subcategoria || '';
 
     document.getElementById('agregar-f-nombre').value = nombre;
+    document.getElementById('agregar-nombre-hint').style.display = nombre ? '' : 'none';
     document.getElementById('agregar-f-categoria').value = categoria;
     actualizarSubcatsAgregar(categoria, subcategoria);
     avisarSinCategoria('agregar-f-categoria');
@@ -2430,6 +2444,10 @@ async function analizarConIA(btn) {
     if (dataURL?.material)    document.getElementById('agregar-f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('agregar-f-medidas').value     = dataURL.medidas;
     if (dataURL?.colores)     document.getElementById('agregar-f-colores').value     = dataURL.colores;
+    if (dataURL?.referencia_proveedor) document.getElementById('agregar-f-referencia-proveedor').value = dataURL.referencia_proveedor;
+    if (dataURL?.marca_id && !document.getElementById('agregar-f-marca').value) document.getElementById('agregar-f-marca').value = dataURL.marca_id;
+    if (!dataURL?.colores && dataFotos?.colores) document.getElementById('agregar-f-colores').value = dataFotos.colores;
+    aplicarProveedorDetectado('agregar-f-proveedor', 'agregar-f-proveedor-otro', urlProveedor);
 
     // Pre-seleccionar chips con datos de la IA
     const _iaChips = {
@@ -2650,6 +2668,32 @@ function autoCalcularRangoMinimoModal(precio) {
   }
 }
 
+// Si el link es de un proveedor de la lista (por ejemplo zecat.com → Zecat), lo elige solo.
+// No cambia un proveedor que ya esté elegido.
+function detectarProveedorPorURL(url) {
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return ''; }
+  const limpiar = t => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  const hostLimpio = limpiar(host.replace(/^www\./, ''));
+  const encontrado = _proveedoresCache.find(p => {
+    const n = limpiar(p.nombre);
+    return n.length >= 3 && hostLimpio.includes(n);
+  });
+  return encontrado ? encontrado.nombre : '';
+}
+
+function aplicarProveedorDetectado(selId, otroId, url) {
+  if (!url) return;
+  const sel = document.getElementById(selId);
+  if (!sel || (sel.value && sel.value !== '__otro__')) return;
+  const otro = document.getElementById(otroId);
+  if (sel.value === '__otro__' && otro?.value.trim()) return;
+  const nombre = detectarProveedorPorURL(url);
+  if (!nombre) return;
+  sel.value = nombre;
+  if (sel.value === nombre && otro) { otro.value = ''; otro.style.display = 'none'; }
+}
+
 function toggleAgregarProveedorOtro() {
   const sel = document.getElementById('agregar-f-proveedor');
   const inp = document.getElementById('agregar-f-proveedor-otro');
@@ -2704,6 +2748,8 @@ function resetAgregar() {
   document.getElementById('agregar-f-proveedor').selectedIndex = 0;
   document.getElementById('agregar-f-proveedor-otro').value = '';
   document.getElementById('agregar-f-proveedor-otro').style.display = 'none';
+  document.getElementById('agregar-f-referencia-proveedor').value = '';
+  document.getElementById('agregar-nombre-hint').style.display = 'none';
   document.getElementById('agregar-f-notas').value = '';
 }
 
@@ -2788,6 +2834,7 @@ async function confirmarAgregarProducto(btn, estadoForzado) {
         tags: badgesCheck.includes('ecofriendly') ? ['eco'] : [],
         proveedor,
         precio_proveedor: parseFloat(document.getElementById('agregar-f-precio-proveedor').value) || null,
+        referencia_proveedor: document.getElementById('agregar-f-referencia-proveedor').value.trim(),
         notas: document.getElementById('agregar-f-notas').value.trim(),
         descripcion: document.getElementById('agregar-f-descripcion').value.trim(),
         material:    document.getElementById('agregar-f-material').value.trim(),
@@ -2868,6 +2915,7 @@ async function adaptarConIA() {
     });
     if (!res.ok) { const e = await res.json(); showToast(e.error || 'Error al procesar', 'error'); return; }
     _iaData = await res.json();
+    if (esURL) _iaData._url = valor;
 
     const tecnicasLabel = { laser:'Grabado láser', dtf:'DTF / Full color', tampografia:'Tampografía', bordado:'Bordado', sublimacion:'Sublimación', hotstamping:'Hot stamping', serigrafia:'Serigrafía', 'dtf-textil':'DTF Textil' };
     document.getElementById('ia-preview').innerHTML = `
@@ -2893,6 +2941,7 @@ function cargarEnFormulario() {
   editandoId = null;
   document.getElementById('modal-prod-title').textContent = 'Nuevo producto';
   document.getElementById('f-nombre').value = _iaData.nombre || '';
+  document.getElementById('f-nombre-hint').style.display = _iaData.nombre ? '' : 'none';
   document.getElementById('f-descripcion').value = _iaData.descripcion || '';
   document.getElementById('f-material').value = _iaData.material || '';
   document.getElementById('f-medidas').value = _iaData.medidas || '';
@@ -2902,9 +2951,11 @@ function cargarEnFormulario() {
   if (_iaData.subcategoria) document.getElementById('f-subcategoria').value = _iaData.subcategoria;
   avisarSinCategoria('f-categoria');
   document.getElementById('f-rango').value = _iaData.rango || '';
+  document.getElementById('f-referencia-proveedor').value = _iaData.referencia_proveedor || '';
+  if (_iaData._url) aplicarProveedorDetectado('f-proveedor', 'f-proveedor-otro', _iaData._url);
 
-  ['tecnicas-group','badges-group'].forEach(gid => {
-    const field = gid === 'tecnicas-group' ? 'tecnicas' : 'badges';
+  if (_iaData.marca_id) document.getElementById('f-marca').value = _iaData.marca_id;
+  [['tecnicas-group','tecnicas'],['badges-group','badges'],['dest-group','destinatarios'],['occ-group','ocasiones']].forEach(([gid, field]) => {
     document.querySelectorAll(`#${gid} .check-chip`).forEach(chip => {
       const val = chip.querySelector('input').value;
       const checked = (_iaData[field] || []).includes(val);
@@ -3019,10 +3070,17 @@ async function analizarConIAEdicion(btn) {
     const subcategoria = origenCat?.subcategoria || '';
 
     if (nombre)    document.getElementById('f-nombre').value    = nombre;
+    if (nombre)    document.getElementById('f-nombre-hint').style.display = '';
     if (dataURL?.descripcion) document.getElementById('f-descripcion').value = dataURL.descripcion;
     if (dataURL?.material)    document.getElementById('f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('f-medidas').value     = dataURL.medidas;
     if (dataURL?.colores)     document.getElementById('f-colores').value     = dataURL.colores;
+    // La referencia y el proveedor solo se completan si están vacíos, para no pisar lo cargado.
+    const _refProvEl = document.getElementById('f-referencia-proveedor');
+    if (dataURL?.referencia_proveedor && !_refProvEl.value.trim()) _refProvEl.value = dataURL.referencia_proveedor;
+    if (dataURL?.marca_id && !document.getElementById('f-marca').value) document.getElementById('f-marca').value = dataURL.marca_id;
+    if (!dataURL?.colores && dataFotos?.colores && !document.getElementById('f-colores').value.trim()) document.getElementById('f-colores').value = dataFotos.colores;
+    aplicarProveedorDetectado('f-proveedor', 'f-proveedor-otro', urlProveedor);
     if (dataURL?.rango)       document.getElementById('f-rango').value       = dataURL.rango;
     if (categoria) {
       document.getElementById('f-categoria').value = categoria;
