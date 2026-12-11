@@ -300,7 +300,20 @@ const GROQ_MODELO_2 = process.env.GROQ_MODEL_2 ?? 'openai/gpt-oss-20b';
 const GROQ_MODELO_FOTOS = process.env.GROQ_VISION_MODEL ?? 'qwen/qwen3.8-27b';
 // Modelo → momento hasta el que no conviene volver a pedirle (Groq informa cuánto esperar).
 const _groqEnPausa = new Map();
-const GROQ_MAX_FOTOS = 3;
+// Groq cuenta unos 2.048 tokens por foto y el modelo de fotos admite 7.000 por minuto: con 2 fotos
+// y el texto del proveedor el pedido entra; con 3 se pasa y Groq lo rechaza.
+const GROQ_MAX_FOTOS = 2;
+const GROQ_TOKENS_POR_FOTO = 2048;
+// Límite de tokens por pedido del plan gratis (el de fotos es 7.000, el de texto 8.000).
+const GROQ_LIMITE_FOTOS = 7000;
+const GROQ_LIMITE_TEXTO = 8000;
+
+// Estimación conservadora de tokens: en español, alrededor de 3 caracteres por token.
+function estimarTokensGroq(contenido) {
+  if (typeof contenido === 'string') return Math.ceil(contenido.length / 3);
+  return contenido.reduce((total, parte) =>
+    total + (parte.type === 'image_url' ? GROQ_TOKENS_POR_FOTO : Math.ceil(parte.text.length / 3)), 0);
+}
 const GROQ_TIMEOUT_MS = 30000;
 
 // Convierte el pedido en formato Gemini (texto o lista de partes con fotos) al formato de Groq.
@@ -330,7 +343,11 @@ function pausarModeloGroq(modelo, detalle) {
 
 // Prueba los modelos de Groq en orden, salteando los que están en pausa por límite.
 async function generarConGroq(params) {
-  const { fotos } = armarMensajeGroq(params.contents);
+  const { contenido, fotos } = armarMensajeGroq(params.contents);
+  // Si el pedido no entra en el límite de Groq, se pasa directo a Gemini sin esperar el rechazo.
+  const tokens = estimarTokensGroq(contenido);
+  const limite = fotos ? GROQ_LIMITE_FOTOS : GROQ_LIMITE_TEXTO;
+  if (tokens > limite) throw new Error(`Pedido demasiado grande para Groq (unos ${tokens} tokens, límite ${limite})`);
   const modelos = (fotos ? [GROQ_MODELO_FOTOS] : [GROQ_MODELO, GROQ_MODELO_2]).filter(Boolean);
   if (!modelos.length) throw new Error('Groq sin modelo de fotos configurado');
   const ahora = Date.now();
