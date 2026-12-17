@@ -5,7 +5,14 @@ const session = require('express-session');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
-const { initDb, getProductos, getProductoByCodigo } = require('./db');
+const { initDb, getProductos, getProductoByCodigo, getMarcaById } = require('./db');
+
+// Las etiquetas para compartir y los datos de la empresa de la portada van entre marcas en index.html.
+// Las fichas y las landings ponen las suyas, así que se quitan las de la portada para no duplicarlas.
+const OG_HOME_RE = /<!-- OG HOME -->[\s\S]*?<!-- \/OG HOME -->\n?/;
+function sinOgHome(html) {
+  return html.replace(OG_HOME_RE, '');
+}
 const { LANDINGS } = require('./categorias');
 
 // Mapa de redirecciones 301 para slugs del sitio anterior.
@@ -345,11 +352,19 @@ app.get('/producto/:codigo', async (req, res) => {
     }
     const metaDesc = escapeAttr(truncDesc || genericDesc);
     const fotoId = Array.isArray(p.fotos) && p.fotos[0];
+    // Marca real del producto (Quiksilver, Nautica, etc.), si tiene; si no, no se declara marca.
+    let marcaNombre = '';
+    if (p.marca_id) {
+      try {
+        const m = await getMarcaById(p.marca_id);
+        marcaNombre = (m && m.nombre) || '';
+      } catch (e) { marcaNombre = ''; }
+    }
     // La imagen de la ficha (og:image y JSON-LD) se pide a 1200 px en JPEG, no el original de Drive:
     // Google y las redes sociales la descargan seguido y el original pesa varios MB.
     const image = fotoId
       ? (fotoId.startsWith('http') || fotoId.startsWith('/') ? fotoId : `https://promoplanet.ar/api/drive/imagen/${fotoId}?w=1200&fmt=jpg`)
-      : 'https://promoplanet.ar/og-image.jpg';
+      : 'https://promoplanet.ar/icon-512.png';
     const url = `https://promoplanet.ar/producto/${encodeURIComponent(p.codigo)}`;
     const meta = [
       `<title>${title}</title>`,
@@ -366,13 +381,13 @@ app.get('/producto/:codigo', async (req, res) => {
       description: (p.descripcion || '').replace(/\n/g, ' ').slice(0, 500),
       sku: p.codigo || '',
       image,
-      brand: { '@type': 'Brand', name: 'PromoPlanet' },
     };
+    if (marcaNombre) jsonLd.brand = { '@type': 'Brand', name: marcaNombre };
     const jsonLdScript = `<script type="application/ld+json">\n${JSON.stringify(jsonLd, null, 2)}\n</script>`;
     res.set('Cache-Control', 'no-cache');
     // Los reemplazos usan funciones para que un "$" dentro de la descripción no se interprete como patrón de replace().
     res.send(
-      baseHtml
+      sinOgHome(baseHtml)
         .replace('<title>PromoPlanet — Productos promocionales y regalos corporativos en Buenos Aires</title>', () => meta)
         .replace('<meta name="description" content="Catálogo de productos promocionales personalizados para empresas. Drinkware, indumentaria, tecnología, packaging y más. Entregas en CABA y GBA.">', () => `<meta name="description" content="${metaDesc}">`)
         .replace('<link rel="canonical" href="https://promoplanet.ar/">', () => `<link rel="canonical" href="${url}">`)
@@ -431,11 +446,12 @@ async function renderLanding(res, landing, canonicalUrl) {
       `<meta property="og:description" content="${escapeAttr(landing.description)}">`,
       `<meta property="og:url" content="${escapeAttr(canonicalUrl)}">`,
       `<meta property="og:type" content="website">`,
+      `<meta property="og:image" content="https://promoplanet.ar/icon-512.png">`,
       jsonLdScript,
     ].join('\n');
     res.set('Cache-Control', 'no-cache');
     res.send(
-      baseHtml
+      sinOgHome(baseHtml)
         .replace('<title>PromoPlanet — Productos promocionales y regalos corporativos en Buenos Aires</title>',
           `<title>${escapeAttr(landing.title)}</title>`)
         .replace('<meta name="description" content="Catálogo de productos promocionales personalizados para empresas. Drinkware, indumentaria, tecnología, packaging y más. Entregas en CABA y GBA.">',
