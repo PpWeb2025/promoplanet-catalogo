@@ -426,6 +426,9 @@
   .view-btn.active svg { color: var(--celeste); }
 
   .products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.25rem; }
+  .ver-mas-wrap { display: flex; justify-content: center; margin: 2rem 0 0.5rem; }
+  .btn-ver-mas { background: #fff; color: var(--azul, #003471); border: 1.5px solid var(--celeste, #00A8B4); border-radius: 999px; padding: 0.7rem 1.6rem; font: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+  .btn-ver-mas:hover { background: var(--celeste, #00A8B4); color: #fff; }
 
   /* PRODUCT CARD */
   .product-card {
@@ -1334,6 +1337,9 @@
       </div>
     </div>
     <div class="products-grid" id="products-grid"></div>
+    <div class="ver-mas-wrap" id="ver-mas-wrap" style="display:none">
+      <button type="button" class="btn-ver-mas" id="btn-ver-mas" onclick="mostrarMasProductos()">Ver más productos</button>
+    </div>
     <div class="empty-state" id="empty-state" style="display:none">
       <div class="icon" id="empty-icon">🔍</div>
       <h3 id="empty-title">Sin resultados</h3>
@@ -2135,6 +2141,9 @@ function renderProductos(lista) {
 
   if (!lista.length) {
     grid.innerHTML = '';
+    _listaCatalogo = [];
+    _mostradosCatalogo = 0;
+    actualizarVerMas();
     empty.style.display = 'block';
     const sinProductos = PRODUCTOS.length === 0;
     document.getElementById('empty-icon').textContent = sinProductos ? '🚀' : '🔍';
@@ -2146,7 +2155,21 @@ function renderProductos(lista) {
   }
   empty.style.display = 'none';
 
-  grid.innerHTML = lista.map(p => {
+  _listaCatalogo = lista;
+  _mostradosCatalogo = 0;
+  grid.innerHTML = '';
+  mostrarMasProductos();
+}
+
+// El catálogo se muestra de a tandas: primero los primeros productos y el resto a medida que
+// el visitante baja (o con el botón "Ver más productos"). Así el teléfono no arma de una vez
+// cientos de tarjetas con todas sus fotos.
+var TANDA_CATALOGO = 36;
+var _listaCatalogo = [];
+var _mostradosCatalogo = 0;
+var _observadorVerMas = null;
+
+function tarjetaProductoHtml(p) {
     const enSeleccion = seleccion.find(s => s.id === p.id);
 
     const fotos = p.fotos && p.fotos.length > 0 ? p.fotos : null;
@@ -2186,8 +2209,43 @@ function renderProductos(lista) {
         </div>
       </div>
     </div>`;
-  }).join('');
-  initCardSwipes(lista);
+}
+
+function mostrarMasProductos() {
+  const grid = document.getElementById('products-grid');
+  const nuevos = _listaCatalogo.slice(_mostradosCatalogo, _mostradosCatalogo + TANDA_CATALOGO);
+  if (nuevos.length) {
+    grid.insertAdjacentHTML('beforeend', nuevos.map(tarjetaProductoHtml).join(''));
+    initCardSwipes(nuevos);
+    _mostradosCatalogo += nuevos.length;
+  }
+  actualizarVerMas();
+  // En pantallas grandes el botón puede seguir a la vista después de una tanda:
+  // se lo vuelve a observar para que siga cargando hasta llenar la pantalla.
+  if (_observadorVerMas) {
+    const wrap = document.getElementById('ver-mas-wrap');
+    _observadorVerMas.unobserve(wrap);
+    if (_mostradosCatalogo < _listaCatalogo.length) _observadorVerMas.observe(wrap);
+  }
+}
+
+function actualizarVerMas() {
+  const wrap = document.getElementById('ver-mas-wrap');
+  const btn = document.getElementById('btn-ver-mas');
+  if (!wrap || !btn) return;
+  const restantes = _listaCatalogo.length - _mostradosCatalogo;
+  if (restantes <= 0) {
+    wrap.style.display = 'none';
+    return;
+  }
+  btn.textContent = `Ver más productos (${restantes})`;
+  wrap.style.display = '';
+  if (!_observadorVerMas && 'IntersectionObserver' in window) {
+    _observadorVerMas = new IntersectionObserver(entradas => {
+      if (entradas.some(e => e.isIntersecting) && _mostradosCatalogo < _listaCatalogo.length) mostrarMasProductos();
+    }, { rootMargin: '800px 0px' });
+    _observadorVerMas.observe(wrap);
+  }
 }
 
 // ============================================================
