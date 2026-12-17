@@ -102,8 +102,8 @@
   /* Botón "Ingreso clientes" (lleva a /mis-presupuestos) */
   .btn-clientes-nav {
     display: inline-flex; align-items: center; gap: 6px;
-    border: 1.5px solid var(--azul); border-radius: 8px;
-    padding: 0.42rem 1rem; font-size: 0.88rem; font-weight: 600;
+    border: 1px solid var(--azul); border-radius: 6px;
+    padding: 0.22rem 0.6rem; font-size: 0.72rem; font-weight: 600;
     text-decoration: none; white-space: nowrap;
     transition: background 0.2s, color 0.2s;
   }
@@ -114,15 +114,17 @@
   .nav-mobile a.btn-clientes-nav:hover,
   a.btn-clientes-nav:hover { background: var(--azul); color: var(--blanco); }
   .btn-clientes-nav svg { flex-shrink: 0; }
+  /* Texto en dos renglones para que el botón ocupe menos lugar */
+  .bc-dos { display: block; line-height: 1.05; text-align: left; }
   /* En celular el menú se esconde: el botón queda a la vista junto a las tres rayas */
   .nav-clientes-movil { display: none; }
-  .nav-mobile a.btn-clientes-nav { justify-content: center; margin: 0.25rem 0; padding: 0.6rem 1rem; }
+  .nav-mobile a.btn-clientes-nav { justify-content: center; margin: 0.25rem 0; padding: 0.6rem 1rem; font-size: 0.88rem; border-width: 1.5px; border-radius: 8px; }
   @media (max-width: 1150px) {
     .nav-links { gap: 1rem; }
     .nav-links .nav-sec { display: none; }
   }
   @media (max-width: 768px) {
-    .nav-clientes-movil { display: inline-flex; margin-left: auto; margin-right: 8px; padding: 0.38rem 0.75rem; font-size: 0.8rem; }
+    .nav-clientes-movil { display: inline-flex; margin-left: auto; margin-right: 8px; padding: 0.2rem 0.5rem; font-size: 0.68rem; }
   }
   @media (max-width: 400px) {
     nav { padding: 0 1rem !important; }
@@ -1075,11 +1077,11 @@
     <a href="mailto:hola@promoplanet.ar">Contacto</a>
     <a href="#" class="btn-consulta-nav" onclick="abrirConsulta(); return false;">Solicitar cotización</a>
     <a href="/mis-presupuestos" class="btn-clientes-nav" rel="nofollow" title="Ver los presupuestos que te enviamos">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
       </svg>
-      Ingreso clientes
+      <span class="bc-dos">Ingreso<br>clientes</span>
     </a>
     <a href="#" class="nav-admin-link" onclick="window.iniciarAdmin(); return false;"
        title="Administración" aria-label="Administración">
@@ -1091,11 +1093,11 @@
     </a>
   </div>
   <a href="/mis-presupuestos" class="btn-clientes-nav nav-clientes-movil" rel="nofollow">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
       </svg>
-      Ingreso clientes
+      <span class="bc-dos">Ingreso<br>clientes</span>
   </a>
   <button class="nav-hamburger" id="nav-hamburger" onclick="toggleMenu()" aria-label="Menú">
     <span></span><span></span><span></span>
