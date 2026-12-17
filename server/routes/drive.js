@@ -373,6 +373,7 @@ router.post('/subir', requireAdmin, uploadDisk.array('fotos', 20), async (req, r
 });
 
 const ALLOWED_WIDTHS = new Set([200, 400, 800, 1200]);
+const ANCHO_POR_DEFECTO = 800;
 
 // Tiempos máximos contra Drive. Sin ellos, una descarga colgada ocupaba para
 // siempre uno de los 2 lugares del limitador y todas las imágenes nuevas
@@ -444,8 +445,11 @@ async function descargarBuffer(drive, fileId, signal) {
 // GET /api/drive/imagen/:fileId — público, proxy con cache
 router.get('/imagen/:fileId', async (req, res) => {
   const { fileId } = req.params;
-  const w = parseInt(req.query.w, 10);
-  const resize = ALLOWED_WIDTHS.has(w);
+  // Nunca se entrega el original al público: sin un ancho válido se usa 800 px.
+  // El original pesa varios MB y cualquier robot podía gastar el ancho de banda de Render pidiéndolo.
+  const wPedido = parseInt(req.query.w, 10);
+  const w = ALLOWED_WIDTHS.has(wPedido) ? wPedido : ANCHO_POR_DEFECTO;
+  const resize = true;
 
   const fmt = req.query.fmt;
   const useWebp = fmt !== 'jpg' && fmt !== 'jpeg';
@@ -500,16 +504,10 @@ router.get('/imagen/:fileId', async (req, res) => {
       setTimeout(() => imageCache.delete(fileId), 3600_000);
     }
 
-    if (!resize) {
-      // Sin ?w válido: devolver original en streaming (no se bufferiza)
-      res.setHeader('Content-Type', meta.mimeType || 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      const stream = await conLimite(DRIVE_META_TIMEOUT_MS,
-        () => drive.files.get({ fileId, alt: 'media' }, { responseType: 'stream', signal: ac.signal }));
-      stream.data.on('error', () => res.destroy());
-      res.on('close', () => stream.data.destroy());
-      stream.data.pipe(res);
-      return;
+    // Este proxy es solo para fotos: cualquier otro archivo de Drive (PDF, planillas, etc.) no se entrega.
+    if (!String(meta.mimeType || '').startsWith('image/')) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(404).send('Imagen no disponible');
     }
 
     // 2) Con ?w válido: descarga + resize dentro del limitador global

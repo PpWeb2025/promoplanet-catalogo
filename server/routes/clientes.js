@@ -2,11 +2,12 @@ const router = require('express').Router();
 const { requireAdmin } = require('../middleware/auth');
 const db = require('../db');
 
-router.get('/', async (req, res) => {
+// La lista tiene datos de contacto de clientes: solo se puede leer con sesión de administrador.
+router.get('/', requireAdmin, async (req, res) => {
   res.json(await db.getClientes(req.query.q || null));
 });
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', requireAdmin, async (req, res) => {
   const c = await db.getClienteById(req.params.id);
   if (!c) return res.status(404).json({ error: 'No encontrado' });
   res.json(c);

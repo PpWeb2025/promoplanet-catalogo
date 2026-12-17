@@ -632,7 +632,10 @@ const FOTOS_CATALOGO = new Map();
     }
   } catch (e) {}
 
-  if (clientesRes && clientesRes.ok) renderClientSelect(await clientesRes.json());
+  let clientesOk = clientesRes;
+  // La lista de clientes ahora pide sesión: si vino 401 y se inició sesión más arriba, se vuelve a pedir.
+  if (clientesOk && clientesOk.status === 401) clientesOk = await fetch('/api/clientes').catch(() => null);
+  if (clientesOk && clientesOk.ok) renderClientSelect(await clientesOk.json());
 
   resetClienteForm();
   if (savedPropuesta && savedPropuesta.cliente_form) {
@@ -651,6 +654,14 @@ const FOTOS_CATALOGO = new Map();
 /* ════════════════════════════════════════════════
    CLIENTE
 ════════════════════════════════════════════════ */
+// Después de iniciar sesión se recarga la lista de clientes (sin sesión el servidor no la entrega).
+async function refrescarClientes() {
+  try {
+    const r = await fetch('/api/clientes');
+    if (r.ok) renderClientSelect(await r.json());
+  } catch (e) {}
+}
+
 function renderClientSelect(lista) {
   const sel = document.getElementById('select-cliente');
   [...sel.querySelectorAll('option[data-c]')].forEach(o => o.remove());
@@ -1071,7 +1082,7 @@ function intentarLogin() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: usuario.value, password: clave.value }),
         });
-        if (res.ok) { cerrar(true); return; }
+        if (res.ok) { refrescarClientes(); cerrar(true); return; }
         error.textContent = 'Usuario o contraseña incorrectos.';
         error.hidden = false;
         clave.value = '';
