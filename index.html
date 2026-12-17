@@ -99,6 +99,37 @@
   .nav-links a.btn-consulta-nav:hover,
   .nav-mobile a.btn-consulta-nav:hover { color: var(--blanco); background: #009aaa; }
 
+  /* Botón "Ingreso clientes" (lleva a /mis-presupuestos) */
+  .btn-clientes-nav {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1.5px solid var(--azul); border-radius: 8px;
+    padding: 0.42rem 1rem; font-size: 0.88rem; font-weight: 600;
+    text-decoration: none; white-space: nowrap;
+    transition: background 0.2s, color 0.2s;
+  }
+  .nav-links a.btn-clientes-nav,
+  .nav-mobile a.btn-clientes-nav,
+  a.btn-clientes-nav { color: var(--azul); }
+  .nav-links a.btn-clientes-nav:hover,
+  .nav-mobile a.btn-clientes-nav:hover,
+  a.btn-clientes-nav:hover { background: var(--azul); color: var(--blanco); }
+  .btn-clientes-nav svg { flex-shrink: 0; }
+  /* En celular el menú se esconde: el botón queda a la vista junto a las tres rayas */
+  .nav-clientes-movil { display: none; }
+  .nav-mobile a.btn-clientes-nav { justify-content: center; margin: 0.25rem 0; padding: 0.6rem 1rem; }
+  @media (max-width: 1150px) {
+    .nav-links { gap: 1rem; }
+    .nav-links .nav-sec { display: none; }
+  }
+  @media (max-width: 768px) {
+    .nav-clientes-movil { display: inline-flex; margin-left: auto; margin-right: 8px; padding: 0.38rem 0.75rem; font-size: 0.8rem; }
+  }
+  @media (max-width: 400px) {
+    nav { padding: 0 1rem !important; }
+    .nav-clientes-movil svg { display: none; }
+    .nav-logo-img { height: 26px !important; }
+  }
+
   /* Admin icon — nav header */
   .nav-links a.nav-admin-link {
     color: rgba(90,96,112,0.38);
@@ -1038,10 +1069,17 @@
   </a>
   <div class="nav-links">
     <a href="#catalogo" onclick="scrollToCat()">Catálogo</a>
-    <a href="#categorias">Categorías</a>
+    <a href="#categorias" class="nav-sec">Categorías</a>
     <a href="#" onclick="abrirComoFunciona(); return false;">Cómo funciona</a>
-    <a href="#" onclick="abrirTecnicas(); return false;">Personalización</a>
+    <a href="#" class="nav-sec" onclick="abrirTecnicas(); return false;">Personalización</a>
     <a href="mailto:hola@promoplanet.ar">Contacto</a>
+    <a href="/mis-presupuestos" class="btn-clientes-nav" rel="nofollow" title="Ver los presupuestos que te enviamos">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+      </svg>
+      Ingreso clientes
+    </a>
     <a href="#" class="btn-consulta-nav" onclick="abrirConsulta(); return false;">Solicitar cotización</a>
     <a href="#" class="nav-admin-link" onclick="window.iniciarAdmin(); return false;"
        title="Administración" aria-label="Administración">
@@ -1052,6 +1090,13 @@
       </svg>
     </a>
   </div>
+  <a href="/mis-presupuestos" class="btn-clientes-nav nav-clientes-movil" rel="nofollow">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+      </svg>
+      Ingreso clientes
+  </a>
   <button class="nav-hamburger" id="nav-hamburger" onclick="toggleMenu()" aria-label="Menú">
     <span></span><span></span><span></span>
   </button>
@@ -1064,6 +1109,7 @@
   <div class="nav-mobile-cats-label">Categorías</div>
   <div id="nav-mobile-cats"></div>
   <a href="#" class="btn-consulta-nav" onclick="abrirConsulta(); cerrarMenu(); return false;">Solicitar cotización</a>
+  <a href="/mis-presupuestos" class="btn-clientes-nav" rel="nofollow">Ingreso clientes</a>
   <a href="#" class="nav-admin-link" onclick="window.iniciarAdmin(); cerrarMenu(); return false;" title="Administración">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

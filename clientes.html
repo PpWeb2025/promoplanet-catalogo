@@ -52,6 +52,17 @@
     font-size: 0.88rem; font-weight: 600;
   }
   .btn-cotizar:hover { background: #009aaa; color: var(--blanco); }
+  .btn-clientes {
+    border: 1.5px solid var(--azul); border-radius: 8px;
+    padding: 0.42rem 1rem; font-size: 0.88rem; font-weight: 600;
+    color: var(--azul) !important; white-space: nowrap;
+  }
+  .btn-clientes:hover { background: var(--azul); color: var(--blanco) !important; }
+  @media (max-width: 640px) { .nav-links .nav-sec { display: none; } }
+  @media (max-width: 520px) {
+    .nav-links .btn-cotizar { display: none; }
+    .btn-clientes { padding: 0.38rem 0.75rem; font-size: 0.8rem; }
+  }
   .page-header {
     background: linear-gradient(135deg, var(--azul-dark), var(--azul));
     color: var(--blanco);
@@ -121,7 +132,8 @@
 <nav>
   <a href="/" class="nav-logo"><img src="/logo-pp-horizontal.svg" alt="PromoPlanet" class="nav-logo-img" width="200" height="40"></a>
   <div class="nav-links">
-    <a href="/">Catálogo</a>
+    <a href="/" class="nav-sec">Catálogo</a>
+    <a href="/mis-presupuestos" class="btn-clientes" rel="nofollow">Ingreso clientes</a>
     <a href="mailto:hola@promoplanet.ar" class="btn-cotizar">Solicitar cotización</a>
   </div>
 </nav>
