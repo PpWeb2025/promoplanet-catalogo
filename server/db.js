@@ -211,6 +211,32 @@ async function initDb() {
     )
   `);
 
+  // Presupuestos enviados a clientes: copia fija de la propuesta tal como se envió,
+  // una fila por mail de destino. El cliente los ve en /mis-presupuestos.
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS presupuestos_enviados (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      propuesta_id   INTEGER NOT NULL,
+      email          TEXT NOT NULL,
+      cliente_nombre TEXT DEFAULT '',
+      fecha_envio    TEXT NOT NULL,
+      datos          TEXT NOT NULL,
+      UNIQUE (propuesta_id, email)
+    )
+  `);
+  await client.execute('CREATE INDEX IF NOT EXISTS idx_presupuestos_enviados_email ON presupuestos_enviados (email)');
+
+  // Códigos de un solo uso para que el cliente entre con su mail (se guarda solo el hash).
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS codigos_acceso (
+      email    TEXT PRIMARY KEY,
+      hash     TEXT NOT NULL,
+      expira   INTEGER NOT NULL,
+      intentos INTEGER NOT NULL DEFAULT 0,
+      creado   INTEGER NOT NULL
+    )
+  `);
+
   for (const nombre of ['Zecat', 'Stocksur', 'Xtrade', 'Improm', 'Nuevas Formas', 'Maya']) {
     await client.execute({
       sql: 'INSERT OR IGNORE INTO proveedores (nombre, nombre_normalizado) VALUES (?, ?)',
@@ -353,10 +379,12 @@ async function deleteCliente(id) {
 
 async function getPropuestas() {
   return query(
-    `SELECT id, cliente_id, cliente_nombre, estado, fecha_creacion, fecha_actualizacion,
-            COALESCE(json_array_length(productos), 0) AS cantidad_productos
-     FROM propuestas
-     ORDER BY fecha_actualizacion DESC`
+    `SELECT p.id, p.cliente_id, p.cliente_nombre, p.estado, p.fecha_creacion, p.fecha_actualizacion,
+            COALESCE(json_array_length(p.productos), 0) AS cantidad_productos,
+            (SELECT COUNT(*) FROM presupuestos_enviados e WHERE e.propuesta_id = p.id) AS envios,
+            (SELECT MIN(fecha_envio) FROM presupuestos_enviados e WHERE e.propuesta_id = p.id) AS envio_mas_viejo
+     FROM propuestas p
+     ORDER BY p.fecha_actualizacion DESC`
   );
 }
 
@@ -391,12 +419,12 @@ async function updatePropuesta(id, data) {
   const now = new Date().toISOString();
   const clienteNombre = (data.cliente_form && data.cliente_form.razon_social) || data.cliente_nombre || '';
   await client.execute({
-    sql: `UPDATE propuestas SET cliente_id = ?, cliente_nombre = ?, estado = ?, productos = ?, cliente_form = ?, fecha_actualizacion = ?
+    sql: `UPDATE propuestas SET cliente_id = ?, cliente_nombre = ?, estado = COALESCE(?, estado), productos = ?, cliente_form = ?, fecha_actualizacion = ?
           WHERE id = ?`,
     args: [
       data.cliente_id !== undefined ? data.cliente_id : null,
       clienteNombre,
-      data.estado || 'borrador',
+      data.estado || null,
       JSON.stringify(data.productos    || []),
       JSON.stringify(data.cliente_form || {}),
       now,
@@ -407,7 +435,124 @@ async function updatePropuesta(id, data) {
 }
 
 async function deletePropuesta(id) {
+  // Si se borra la propuesta, también deja de verse en la página de los clientes.
+  await client.execute({ sql: 'DELETE FROM presupuestos_enviados WHERE propuesta_id = ?', args: [id] });
   await client.execute({ sql: 'DELETE FROM propuestas WHERE id = ?', args: [id] });
+}
+
+// ── Presupuestos enviados (lo que ve cada cliente en /mis-presupuestos) ──
+
+// Solo estos datos de cada producto pasan a la copia que ve el cliente.
+// Así nunca se filtran datos internos (proveedor, costo, códigos del proveedor).
+const CAMPOS_PRODUCTO_CLIENTE = ['id', 'nombre', 'codigo', 'descripcion', 'emoji', 'foto', 'fotos', 'marca_id',
+  'badges', 'material', 'medidas', 'colores', 'manual'];
+const CAMPOS_TRAMO_CLIENTE = ['impresion', 'cantidad', 'precioUnitario', 'total'];
+const CAMPOS_CLIENTE_FORM = ['razon_social', 'contacto', 'validez_presupuesto', 'condicion_pago', 'plazo_entrega',
+  'produccion', 'envio', 'incluir_total'];
+
+function elegir(obj, campos) {
+  const out = {};
+  for (const c of campos) if (obj && obj[c] !== undefined) out[c] = obj[c];
+  return out;
+}
+
+function copiaParaCliente(propuesta) {
+  const productos = (propuesta.productos || []).map(p => {
+    const prod = elegir(p, CAMPOS_PRODUCTO_CLIENTE);
+    const tramos = (Array.isArray(p.tramos) && p.tramos.length) ? p.tramos : [p];
+    prod.tramos = tramos.map(t => elegir(t, CAMPOS_TRAMO_CLIENTE));
+    return prod;
+  });
+  return { productos, cliente_form: elegir(propuesta.cliente_form || {}, CAMPOS_CLIENTE_FORM) };
+}
+
+// Guarda la versión actual de la propuesta como enviada a cada mail.
+// Si ya se había enviado al mismo mail, se reemplaza por esta versión.
+async function registrarEnvio(propuesta, emails) {
+  const fecha = new Date().toISOString();
+  const datos = JSON.stringify(copiaParaCliente(propuesta));
+  const nombre = (propuesta.cliente_form && propuesta.cliente_form.razon_social) || propuesta.cliente_nombre || '';
+  for (const email of emails) {
+    await client.execute({
+      sql: `INSERT INTO presupuestos_enviados (propuesta_id, email, cliente_nombre, fecha_envio, datos)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(propuesta_id, email) DO UPDATE SET
+              cliente_nombre = excluded.cliente_nombre, fecha_envio = excluded.fecha_envio, datos = excluded.datos`,
+      args: [propuesta.id, email, nombre, fecha, datos],
+    });
+  }
+  await client.execute({ sql: "UPDATE propuestas SET estado = 'enviada' WHERE id = ?", args: [propuesta.id] });
+}
+
+async function getEnviosDePropuesta(propuestaId) {
+  const r = await client.execute({
+    sql: 'SELECT id, email, fecha_envio FROM presupuestos_enviados WHERE propuesta_id = ? ORDER BY email',
+    args: [propuestaId],
+  });
+  return r.rows.map(row => ({ ...row }));
+}
+
+async function quitarEnvio(propuestaId, envioId) {
+  await client.execute({
+    sql: 'DELETE FROM presupuestos_enviados WHERE id = ? AND propuesta_id = ?',
+    args: [envioId, propuestaId],
+  });
+  const r = await client.execute({ sql: 'SELECT COUNT(*) AS n FROM presupuestos_enviados WHERE propuesta_id = ?', args: [propuestaId] });
+  if (Number(r.rows[0].n) === 0) {
+    await client.execute({ sql: "UPDATE propuestas SET estado = 'borrador' WHERE id = ? AND estado = 'enviada'", args: [propuestaId] });
+  }
+}
+
+async function hayPresupuestosParaEmail(email) {
+  const r = await client.execute({ sql: 'SELECT 1 FROM presupuestos_enviados WHERE email = ? LIMIT 1', args: [email] });
+  return r.rows.length > 0;
+}
+
+async function getPresupuestosDeEmail(email) {
+  const r = await client.execute({
+    sql: `SELECT id, propuesta_id, cliente_nombre, fecha_envio,
+                 COALESCE(json_array_length(json_extract(datos, '$.productos')), 0) AS cantidad_productos
+          FROM presupuestos_enviados WHERE email = ? ORDER BY fecha_envio DESC`,
+    args: [email],
+  });
+  return r.rows.map(row => ({ ...row }));
+}
+
+async function getPresupuestoDeEmail(id, email) {
+  const r = await client.execute({
+    sql: 'SELECT id, propuesta_id, cliente_nombre, fecha_envio, datos FROM presupuestos_enviados WHERE id = ? AND email = ?',
+    args: [id, email],
+  });
+  const row = r.rows[0];
+  if (!row) return null;
+  let datos = {};
+  try { datos = JSON.parse(row.datos || '{}'); } catch {}
+  return { id: row.id, propuesta_id: row.propuesta_id, cliente_nombre: row.cliente_nombre, fecha_envio: row.fecha_envio, ...datos };
+}
+
+// ── Códigos de acceso de un solo uso ──
+
+async function guardarCodigo(email, hash, expira) {
+  await client.execute({
+    sql: `INSERT INTO codigos_acceso (email, hash, expira, intentos, creado) VALUES (?, ?, ?, 0, ?)
+          ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, expira = excluded.expira, intentos = 0, creado = excluded.creado`,
+    args: [email, hash, expira, Date.now()],
+  });
+  // Limpieza de códigos vencidos hace más de un día
+  await client.execute({ sql: 'DELETE FROM codigos_acceso WHERE expira < ?', args: [Date.now() - 24 * 60 * 60 * 1000] });
+}
+
+async function getCodigo(email) {
+  const r = await client.execute({ sql: 'SELECT * FROM codigos_acceso WHERE email = ?', args: [email] });
+  return r.rows[0] ? { ...r.rows[0] } : null;
+}
+
+async function sumarIntentoCodigo(email) {
+  await client.execute({ sql: 'UPDATE codigos_acceso SET intentos = intentos + 1 WHERE email = ?', args: [email] });
+}
+
+async function borrarCodigo(email) {
+  await client.execute({ sql: 'DELETE FROM codigos_acceso WHERE email = ?', args: [email] });
 }
 
 async function getProveedores() {
@@ -534,6 +679,9 @@ module.exports = {
   getMarcas, getMarcaById, insertMarca, updateMarca, deleteMarca,
   getClientes, getClienteById, insertCliente, updateCliente, deleteCliente,
   getPropuestas, getPropuestaById, insertPropuesta, updatePropuesta, deletePropuesta,
+  registrarEnvio, getEnviosDePropuesta, quitarEnvio,
+  hayPresupuestosParaEmail, getPresupuestosDeEmail, getPresupuestoDeEmail,
+  guardarCodigo, getCodigo, sumarIntentoCodigo, borrarCodigo,
   getProveedores, getCanonicoProveedor, checkYPromoverProveedor,
   getProveedoresCandidatos, getProductosANormalizar, normalizarProductosExistentes, promoverRetroactivo,
 };

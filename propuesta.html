@@ -330,6 +330,14 @@
   .prop-spacer-cell { height: 0; }
   .prop-footer-cell { height: 0; }
 
+  /* ── VISTA CLIENTE (presupuesto enviado, desde /mis-presupuestos) ── */
+  .solo-cliente { display: none !important; }
+  body.modo-cliente .solo-cliente { display: inline-flex !important; }
+  body.modo-cliente .solo-admin,
+  body.modo-cliente #vista-editor { display: none !important; }
+  .cliente-aviso { max-width: 600px; margin: 4rem auto; padding: 0 1.25rem; text-align: center; color: var(--texto-suave); line-height: 1.6; }
+  .cliente-aviso a { color: var(--celeste); }
+
   /* ── PRINT STYLES ── */
   @media print {
     @page { margin: 0; }
@@ -504,11 +512,12 @@
 <div id="vista-propuesta">
 
   <div class="prop-toolbar">
-    <button class="btn" onclick="volverEditor()" style="background:rgba(255,255,255,0.1)">← Volver</button>
+    <button class="btn solo-admin" onclick="volverEditor()" style="background:rgba(255,255,255,0.1)">← Volver</button>
+    <a class="btn solo-cliente" href="/mis-presupuestos" style="background:rgba(255,255,255,0.1);text-decoration:none">← Mis presupuestos</a>
     <h2>Propuesta comercial</h2>
-    <button class="btn btn-sm btn-celeste" style="min-width:118px;justify-content:center" onclick="guardarSinSalir(this)">💾 Guardar</button>
-    <button class="btn btn-sm" onclick="guardarYAgregarProductos()">➕ Guardar y agregar productos</button>
-      <button class="btn btn-sm" onclick="guardarComoNueva(this)" title="Guarda lo que ves como una propuesta nueva. La propuesta original queda como estaba la última vez que la guardaste.">⧉ Guardar como nueva</button>
+    <button class="btn btn-sm btn-celeste solo-admin" style="min-width:118px;justify-content:center" onclick="guardarSinSalir(this)">💾 Guardar</button>
+    <button class="btn btn-sm solo-admin" onclick="guardarYAgregarProductos()">➕ Guardar y agregar productos</button>
+      <button class="btn btn-sm solo-admin" onclick="guardarComoNueva(this)" title="Guarda lo que ves como una propuesta nueva. La propuesta original queda como estaba la última vez que la guardaste.">⧉ Guardar como nueva</button>
     <button class="btn-imprimir" onclick="imprimirPropuesta()">
       🖨️ Imprimir / Guardar PDF
     </button>
@@ -542,6 +551,12 @@ let productos = [];
 let MARCAS_MAP = {};
 let propuestaId = null;
 let cargaFallida = false;
+// Vista del cliente: muestra un presupuesto ya enviado, sin edición (propuesta.html?enviado=N).
+const ENVIADO_ID = new URLSearchParams(location.search).get('enviado');
+const MODO_CLIENTE = !!ENVIADO_ID;
+if (MODO_CLIENTE) document.body.classList.add('modo-cliente');
+// Fecha que figura en el documento: hoy, o la fecha de envío en la vista del cliente.
+let FECHA_DOC = null;
 // Fotos vigentes del catálogo por id de producto, para "Volver a las fotos del catálogo".
 const FOTOS_CATALOGO = new Map();
 
@@ -549,6 +564,8 @@ const FOTOS_CATALOGO = new Map();
    INIT
 ════════════════════════════════════════════════ */
 (async function init() {
+  if (MODO_CLIENTE) { await initVistaCliente(); return; }
+
   const urlId = new URLSearchParams(location.search).get('id');
 
   let tempProductos = [];
@@ -650,6 +667,45 @@ const FOTOS_CATALOGO = new Map();
   renderProductos();
   actualizarAcciones();
 })();
+
+// Carga un presupuesto enviado para que el cliente lo vea e imprima. No permite editar ni guardar.
+async function initVistaCliente() {
+  function aviso(html) {
+    document.getElementById('vista-propuesta').style.display = 'none';
+    const div = document.createElement('div');
+    div.className = 'cliente-aviso';
+    div.innerHTML = html;
+    document.body.appendChild(div);
+  }
+  let res;
+  try {
+    res = await fetch(`/api/mis-presupuestos/${encodeURIComponent(ENVIADO_ID)}`, { cache: 'no-store' });
+  } catch (e) {
+    aviso('No se pudo cargar el presupuesto. Revisá tu conexión y recargá la página.');
+    return;
+  }
+  if (res.status === 401) { location.href = '/mis-presupuestos'; return; }
+  if (!res.ok) {
+    aviso('No encontramos ese presupuesto. Volvé a <a href="/mis-presupuestos">Mis presupuestos</a> o escribinos a <a href="mailto:hola@promoplanet.ar">hola@promoplanet.ar</a>.');
+    return;
+  }
+  const data = await res.json();
+
+  try {
+    const marcasRes = await fetch('/api/marcas');
+    if (marcasRes.ok) {
+      const list = await marcasRes.json();
+      MARCAS_MAP = Object.fromEntries(list.map(m => [m.id, m]));
+    }
+  } catch (e) {}
+
+  productos = (data.productos || []).map(normalizarProducto);
+  setClienteForm(data.cliente_form || {});
+  document.getElementById('chk-total').checked = !!(data.cliente_form && data.cliente_form.incluir_total);
+  FECHA_DOC = data.fecha_envio ? new Date(data.fecha_envio) : null;
+  document.title = `Presupuesto N.º ${data.propuesta_id} — PromoPlanet`;
+  await mostrarPropuesta();
+}
 
 /* ════════════════════════════════════════════════
    CLIENTE
@@ -1122,7 +1178,6 @@ async function guardarPropuesta() {
     cliente_id:   clienteId || null,
     cliente_form: { ...leerClienteForm(), incluir_total: document.getElementById('chk-total').checked },
     productos:    productos,
-    estado:       'borrador',
   };
 
   function enviarPropuesta() {
@@ -1248,7 +1303,7 @@ function calcularTotalPedido() {
 }
 
 function todayStr() {
-  const d = new Date();
+  const d = (FECHA_DOC && !isNaN(FECHA_DOC)) ? FECHA_DOC : new Date();
   const m = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   return `Buenos Aires, ${d.getDate()} de ${m[d.getMonth()]} de ${d.getFullYear()}`;
 }
@@ -1421,7 +1476,7 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
 async function mostrarPropuesta() {
   if (!productos.length) return;
 
-  if (document.getElementById('chk-total').checked) {
+  if (!MODO_CLIENTE && document.getElementById('chk-total').checked) {
     const { sinTotal } = calcularTotalPedido();
     if (sinTotal > 0 && !confirm(`Hay ${sinTotal} fila(s) de precio sin total. El total del pedido no las incluye. Aceptar para ver la propuesta igual, Cancelar para volver al editor.`)) return;
   }

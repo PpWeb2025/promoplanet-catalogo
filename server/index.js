@@ -141,6 +141,7 @@ app.use('/api/suscripciones', require('./routes/suscripciones'));
 app.use('/api/clientes', require('./routes/clientes'));
 app.use('/api/propuestas', require('./routes/propuestas'));
 app.use('/api/proveedores', require('./routes/proveedores'));
+app.use('/api/mis-presupuestos', require('./routes/misPresupuestos'));
 
 // Se bloquea /api/ salvo el proxy de imágenes, para que Google pueda rastrear las fotos de los productos.
 // La regla más específica (Allow) gana sobre Disallow. Se lista primero por compatibilidad con otros rastreadores.
@@ -500,6 +501,14 @@ app.get('/sustentable', async (req, res) => {
   const landing = LANDINGS.find(l => l.slug === 'sustentable');
   if (!landing) return render404(res);
   return renderLanding(res, landing, 'https://promoplanet.ar/sustentable');
+});
+
+// Página donde cada cliente entra con su mail y ve los presupuestos que se le enviaron.
+// No se indexa en Google.
+app.get('/mis-presupuestos', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.set('X-Robots-Tag', 'noindex, nofollow');
+  res.sendFile(path.join(__dirname, '..', 'mis-presupuestos.html'));
 });
 
 app.get('/clientes', (req, res) => {

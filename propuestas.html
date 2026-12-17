@@ -99,6 +99,26 @@
   }
   .btn-empty:hover { background: #009aaa; }
 
+  /* ── PORTAL DE CLIENTES (presupuestos enviados) ── */
+  .portal-info { display: block; font-size: 0.72rem; color: var(--texto-suave); margin-top: 4px; }
+  .portal-aviso { color: #92400e; }
+  .modal-fondo { position: fixed; inset: 0; background: rgba(10,20,40,0.45); display: flex; align-items: center; justify-content: center; z-index: 500; padding: 1rem; }
+  .modal { background: var(--blanco); border-radius: var(--radio); box-shadow: 0 10px 40px rgba(0,0,0,0.2); width: 100%; max-width: 480px; padding: 1.5rem; }
+  .modal h3 { font-family: 'DM Serif Display', serif; font-weight: 400; color: var(--azul); font-size: 1.3rem; margin-bottom: 0.35rem; }
+  .modal p { font-size: 0.85rem; color: var(--texto-suave); line-height: 1.5; margin-bottom: 0.9rem; }
+  .modal label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.35rem; }
+  .modal input { width: 100%; padding: 0.6rem 0.75rem; border: 1px solid var(--gris-borde); border-radius: 8px; font: inherit; font-size: 0.9rem; }
+  .modal input:focus { outline: none; border-color: var(--celeste); }
+  .modal-envios { list-style: none; margin: 0 0 1rem; padding: 0; border: 1px solid var(--gris-borde); border-radius: 8px; }
+  .modal-envios li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.55rem 0.75rem; font-size: 0.85rem; border-bottom: 1px solid var(--gris-borde); }
+  .modal-envios li:last-child { border-bottom: none; }
+  .modal-envios small { display: block; color: var(--texto-suave); font-size: 0.72rem; }
+  .modal-acciones { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+  .modal-error { color: #b42318; font-size: 0.82rem; margin-top: 0.6rem; }
+  .btn-modal { padding: 0.55rem 1rem; border-radius: 8px; border: 1.5px solid var(--gris-borde); background: var(--blanco); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+  .btn-modal-ok { background: var(--celeste); border-color: var(--celeste); color: var(--blanco); }
+  .btn-modal:disabled { opacity: 0.6; cursor: default; }
+
   @media (max-width: 640px) {
     .col-fecha { display: none; }
     .topbar-title { display: none; }
@@ -164,6 +184,7 @@ async function cargarPropuestas() {
     return;
   }
 
+  PROPUESTAS = propuestas;
   renderLista(propuestas);
 }
 
@@ -206,12 +227,13 @@ function renderLista(propuestas) {
         ${escHtml(p.cliente_nombre || 'Sin nombre')}
         <small>#${p.id}</small>
       </td>
-      <td>${badgeEstado(p.estado)}</td>
+      <td>${badgeEstado(p.estado)}${infoPortal(p)}</td>
       <td style="text-align:center">${p.cantidad_productos ?? '—'}</td>
       <td class="col-fecha">${formatFecha(p.fecha_actualizacion)}</td>
       <td>
         <div class="td-actions">
           <a href="/propuesta.html?id=${p.id}" target="_blank" class="btn-row">Continuar editando</a>
+          <button class="btn-row" onclick="abrirPortal(${p.id})" title="Marcá a qué mails enviaste este presupuesto para que el cliente lo vea en promoplanet.ar/mis-presupuestos">Enviada a…</button>
           <button class="btn-row" onclick="duplicarPropuesta(${p.id}, this)" title="Crea una copia como propuesta nueva. La original no cambia.">Duplicar</button>
           <button class="btn-row btn-row-danger" onclick="eliminarPropuesta(${p.id})">Eliminar</button>
         </div>
@@ -235,8 +257,130 @@ function renderLista(propuestas) {
     </div>`;
 }
 
+/* ── Portal de clientes: a qué mails se envió cada presupuesto ── */
+let PROPUESTAS = [];
+
+function infoPortal(p) {
+  const n = Number(p.envios) || 0;
+  if (!n) return '';
+  const desact = p.envio_mas_viejo && p.fecha_actualizacion && p.fecha_actualizacion > p.envio_mas_viejo;
+  return `<span class="portal-info">Visible para ${n} ${n === 1 ? 'mail' : 'mails'}</span>` +
+    (desact ? '<span class="portal-info portal-aviso">Tiene cambios que el cliente todavía no ve</span>' : '');
+}
+
+async function pedirAdmin(url, opciones) {
+  let res = await fetch(url, opciones);
+  if (res.status === 401) {
+    const ok = await iniciarAdmin();
+    if (ok) res = await fetch(url, opciones);
+  }
+  return res;
+}
+
+async function mailSugerido(p) {
+  if (!p || !p.cliente_id) return '';
+  try {
+    const r = await pedirAdmin(`/api/clientes/${p.cliente_id}`);
+    if (!r.ok) return '';
+    const c = await r.json();
+    return c.email || '';
+  } catch { return ''; }
+}
+
+async function abrirPortal(id) {
+  const p = PROPUESTAS.find(x => x.id === id);
+  let envios = [];
+  try {
+    const r = await pedirAdmin(`/api/propuestas/${id}/envios`);
+    if (r.ok) envios = await r.json();
+  } catch {}
+  const sugerido = envios.length ? '' : await mailSugerido(p);
+
+  const fondo = document.createElement('div');
+  fondo.className = 'modal-fondo';
+  fondo.innerHTML = `
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="portal-titulo">
+      <h3 id="portal-titulo">Presupuesto enviado #${id}</h3>
+      <p>Cargá los mails a los que le enviaste este presupuesto. Cada uno va a poder verlo en promoplanet.ar/mis-presupuestos entrando con su mail y un código. El cliente ve la versión guardada en este momento.</p>
+      <div id="portal-lista"></div>
+      <label for="portal-mails">Agregar mails (separados por coma)</label>
+      <input id="portal-mails" type="text" autocomplete="off" placeholder="nombre@empresa.com" value="${escHtml(sugerido)}">
+      <div class="modal-error" id="portal-error" hidden></div>
+      <div class="modal-acciones">
+        <button class="btn-modal" id="portal-cerrar">Cerrar</button>
+        <button class="btn-modal" id="portal-actualizar" hidden title="Pasa la última versión guardada a todos los mails de la lista">Actualizar versión</button>
+        <button class="btn-modal btn-modal-ok" id="portal-guardar">Marcar como enviada</button>
+      </div>
+    </div>`;
+  document.body.appendChild(fondo);
+  const $m = sel => fondo.querySelector(sel);
+
+  function pintar(lista) {
+    envios = lista;
+    $m('#portal-lista').innerHTML = lista.length
+      ? `<ul class="modal-envios">${lista.map(e => `
+          <li><div>${escHtml(e.email)}<small>Versión del ${formatFecha(e.fecha_envio)}</small></div>
+          <button class="btn-row btn-row-danger" data-quitar="${e.id}">Quitar</button></li>`).join('')}</ul>`
+      : '';
+    $m('#portal-actualizar').hidden = !lista.length;
+  }
+
+  function error(msg) {
+    $m('#portal-error').textContent = msg || '';
+    $m('#portal-error').hidden = !msg;
+  }
+
+  async function enviar(emails, boton) {
+    error('');
+    boton.disabled = true;
+    try {
+      const r = await pedirAdmin(`/api/propuestas/${id}/envios`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emails }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) { error(body.error || 'No se pudo guardar.'); return; }
+      pintar(body);
+      $m('#portal-mails').value = '';
+      huboCambios = true;
+    } catch { error('No se pudo conectar con el servidor.'); }
+    finally { boton.disabled = false; }
+  }
+
+  let huboCambios = false;
+  pintar(envios);
+
+  $m('#portal-guardar').addEventListener('click', e => {
+    const emails = $m('#portal-mails').value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+    if (!emails.length) { error('Escribí al menos un mail.'); return; }
+    enviar(emails, e.currentTarget);
+  });
+  $m('#portal-actualizar').addEventListener('click', e => enviar(envios.map(x => x.email), e.currentTarget));
+  $m('#portal-lista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-quitar]');
+    if (!b) return;
+    if (!confirm('Este mail deja de ver el presupuesto. ¿Seguro?')) return;
+    b.disabled = true;
+    try {
+      const r = await pedirAdmin(`/api/propuestas/${id}/envios/${b.dataset.quitar}`, { method: 'DELETE' });
+      if (r.ok) { pintar(await r.json()); huboCambios = true; } else { error('No se pudo quitar.'); b.disabled = false; }
+    } catch { error('No se pudo conectar con el servidor.'); b.disabled = false; }
+  });
+  function cerrar() {
+    fondo.remove();
+    document.removeEventListener('keydown', onKey);
+    if (huboCambios) cargarPropuestas();
+  }
+  function onKey(ev) { if (ev.key === 'Escape') cerrar(); }
+  document.addEventListener('keydown', onKey);
+  $m('#portal-cerrar').addEventListener('click', cerrar);
+  fondo.addEventListener('click', e => { if (e.target === fondo) cerrar(); });
+  $m('#portal-mails').focus();
+}
+
 async function eliminarPropuesta(id) {
-  if (!confirm('¿Eliminar esta propuesta? Esta acción no se puede deshacer.')) return;
+  if (!confirm('¿Eliminar esta propuesta? Esta acción no se puede deshacer. Si se la enviaste a un cliente, también deja de verla en Mis presupuestos.')) return;
   try {
     const res = await fetch(`/api/propuestas/${id}`, { method: 'DELETE' });
     if (!res.ok) throw new Error(res.status);

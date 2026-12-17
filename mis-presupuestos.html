@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<title>Mis presupuestos — PromoPlanet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --azul: #003471;
+    --celeste: #00A8B4;
+    --gris: #f4f5f7;
+    --gris-borde: #e2e4e8;
+    --texto: #1a1f2e;
+    --texto-suave: #5a6070;
+    --blanco: #ffffff;
+    --radio: 10px;
+    --sombra: 0 2px 16px rgba(0,52,113,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; color: var(--texto); background: var(--gris); font-size: 15px; min-height: 100vh; display: flex; flex-direction: column; }
+
+  .topbar { background: var(--azul); height: 64px; padding: 0 1.5rem; display: flex; align-items: center; justify-content: space-between; border-bottom: 4px solid var(--celeste); }
+  .topbar img { height: 34px; width: auto; display: block; }
+  .topbar a { color: rgba(255,255,255,0.8); font-size: 0.85rem; text-decoration: none; }
+  .topbar a:hover { color: var(--blanco); }
+
+  main { flex: 1; width: 100%; max-width: 820px; margin: 0 auto; padding: 2.5rem 1.25rem 3rem; }
+  h1 { font-family: 'DM Serif Display', serif; font-weight: 400; color: var(--azul); font-size: 1.9rem; margin-bottom: 0.4rem; }
+  .bajada { color: var(--texto-suave); margin-bottom: 1.75rem; line-height: 1.5; }
+
+  .card { background: var(--blanco); border-radius: var(--radio); box-shadow: var(--sombra); padding: 1.75rem; }
+  .card-login { max-width: 440px; }
+  label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; }
+  input { width: 100%; padding: 0.7rem 0.85rem; border: 1px solid var(--gris-borde); border-radius: 8px; font: inherit; font-size: 1rem; outline: none; }
+  input:focus { border-color: var(--celeste); }
+  #codigo { letter-spacing: 0.4em; font-size: 1.3rem; text-align: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; background: var(--celeste); color: var(--blanco); border: none; border-radius: 8px; padding: 0.7rem 1.3rem; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn:hover { background: #009aaa; }
+  .btn:disabled { opacity: 0.6; cursor: default; }
+  .btn-full { width: 100%; margin-top: 1rem; }
+  .btn-sec { background: transparent; color: var(--azul); border: 1px solid var(--gris-borde); }
+  .btn-sec:hover { background: var(--gris); }
+  .link { background: none; border: none; color: var(--celeste); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 0; text-decoration: underline; }
+  .msg { font-size: 0.88rem; line-height: 1.5; margin-top: 0.9rem; }
+  .msg-ok { color: #1d6b3a; }
+  .msg-error { color: #b42318; }
+  .ayuda { font-size: 0.82rem; color: var(--texto-suave); margin-top: 1rem; line-height: 1.5; }
+  .ayuda a { color: var(--celeste); }
+
+  .cabecera-lista { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .usuario { font-size: 0.85rem; color: var(--texto-suave); }
+  .lista { display: flex; flex-direction: column; gap: 0.75rem; }
+  .item { background: var(--blanco); border-radius: var(--radio); box-shadow: var(--sombra); padding: 1.1rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .item-nombre { font-weight: 600; color: var(--azul); }
+  .item-datos { font-size: 0.85rem; color: var(--texto-suave); margin-top: 0.2rem; }
+  .vacio { text-align: center; color: var(--texto-suave); padding: 2rem 1rem; line-height: 1.6; }
+
+  footer { background: var(--azul); color: rgba(255,255,255,0.7); font-size: 0.8rem; text-align: center; padding: 1.1rem; border-top: 4px solid var(--celeste); }
+  footer a { color: rgba(255,255,255,0.85); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/"><img src="/logo-pp-completo-blanco.svg" alt="PromoPlanet" width="170" height="34"></a>
+  <a href="/">Ir al catálogo</a>
+</div>
+
+<main>
+  <h1>Mis presupuestos</h1>
+
+  <!-- Paso 1: mail -->
+  <section id="paso-email">
+    <p class="bajada">Ingresá con el mail al que te enviamos los presupuestos. Te mandamos un código para entrar, sin contraseña.</p>
+    <form class="card card-login" id="form-email" novalidate>
+      <label for="email">Tu mail</label>
+      <input type="email" id="email" autocomplete="email" placeholder="nombre@empresa.com" required>
+      <button class="btn btn-full" type="submit" id="btn-email">Enviarme el código</button>
+      <p class="msg" id="msg-email" role="status" hidden></p>
+      <p class="ayuda">Si no encontrás un presupuesto, escribinos a <a href="mailto:hola@promoplanet.ar">hola@promoplanet.ar</a>.</p>
+    </form>
+  </section>
+
+  <!-- Paso 2: código -->
+  <section id="paso-codigo" hidden>
+    <p class="bajada" id="texto-codigo"></p>
+    <form class="card card-login" id="form-codigo" novalidate>
+      <label for="codigo">Código de 6 números</label>
+      <input type="text" id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required>
+      <button class="btn btn-full" type="submit" id="btn-codigo">Ingresar</button>
+      <p class="msg" id="msg-codigo" role="status" hidden></p>
+      <p class="ayuda">
+        <button type="button" class="link" id="btn-otro-mail">Usar otro mail</button>
+        &nbsp;·&nbsp;
+        <button type="button" class="link" id="btn-reenviar">Pedir un código nuevo</button>
+      </p>
+    </form>
+  </section>
+
+  <!-- Paso 3: listado -->
+  <section id="paso-lista" hidden>
+    <div class="cabecera-lista">
+      <p class="usuario">Ingresaste como <strong id="usuario-email"></strong></p>
+      <button type="button" class="btn btn-sec" id="btn-salir">Salir</button>
+    </div>
+    <div class="lista" id="lista"></div>
+  </section>
+</main>
+
+<footer>
+  PromoPlanet · <a href="mailto:hola@promoplanet.ar">hola@promoplanet.ar</a> · <a href="https://wa.me/5491158557355">+54 9 11 5855 7355</a>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+let emailActual = '';
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function mostrarPaso(paso) {
+  ['paso-email', 'paso-codigo', 'paso-lista'].forEach(id => { $(id).hidden = id !== paso; });
+}
+
+function mensaje(id, texto, tipo) {
+  const el = $(id);
+  el.textContent = texto || '';
+  el.className = 'msg ' + (tipo === 'error' ? 'msg-error' : 'msg-ok');
+  el.hidden = !texto;
+}
+
+async function postJson(url, data) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {}),
+  });
+  let body = {};
+  try { body = await res.json(); } catch {}
+  return { ok: res.ok, status: res.status, body };
+}
+
+function formatFecha(iso) {
+  try {
+    return new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+  } catch { return ''; }
+}
+
+async function pedirCodigo() {
+  const email = $('email').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    mensaje('msg-email', 'Revisá el mail, parece que le falta algo.', 'error');
+    return false;
+  }
+  $('btn-email').disabled = true;
+  try {
+    const r = await postJson('/api/mis-presupuestos/codigo', { email });
+    if (!r.ok) {
+      mensaje('msg-email', r.body.error || 'No se pudo pedir el código. Probá de nuevo.', 'error');
+      return false;
+    }
+    emailActual = email;
+    $('texto-codigo').textContent = r.body.mensaje || 'Te enviamos un código por mail.';
+    mensaje('msg-email', '');
+    mensaje('msg-codigo', '');
+    $('codigo').value = '';
+    mostrarPaso('paso-codigo');
+    $('codigo').focus();
+    return true;
+  } catch {
+    mensaje('msg-email', 'No se pudo conectar. Revisá tu conexión y probá de nuevo.', 'error');
+    return false;
+  } finally {
+    $('btn-email').disabled = false;
+  }
+}
+
+$('form-email').addEventListener('submit', e => { e.preventDefault(); pedirCodigo(); });
+
+$('form-codigo').addEventListener('submit', async e => {
+  e.preventDefault();
+  const codigo = $('codigo').value.replace(/\D/g, '');
+  if (codigo.length !== 6) {
+    mensaje('msg-codigo', 'El código tiene 6 números.', 'error');
+    return;
+  }
+  $('btn-codigo').disabled = true;
+  try {
+    const r = await postJson('/api/mis-presupuestos/ingresar', { email: emailActual, codigo });
+    if (!r.ok) {
+      mensaje('msg-codigo', r.body.error || 'No se pudo ingresar. Probá de nuevo.', 'error');
+      return;
+    }
+    await cargarLista();
+  } catch {
+    mensaje('msg-codigo', 'No se pudo conectar. Revisá tu conexión y probá de nuevo.', 'error');
+  } finally {
+    $('btn-codigo').disabled = false;
+  }
+});
+
+$('btn-otro-mail').addEventListener('click', () => {
+  mostrarPaso('paso-email');
+  $('email').focus();
+});
+
+$('btn-reenviar').addEventListener('click', async () => {
+  $('email').value = emailActual;
+  const ok = await pedirCodigo();
+  if (ok) mensaje('msg-codigo', 'Si pasó más de un minuto desde el anterior, te llega un código nuevo. Usá siempre el último.', 'ok');
+});
+
+$('btn-salir').addEventListener('click', async () => {
+  try { await postJson('/api/mis-presupuestos/salir'); } catch {}
+  $('email').value = '';
+  mostrarPaso('paso-email');
+});
+
+async function cargarLista() {
+  let res;
+  try {
+    res = await fetch('/api/mis-presupuestos', { cache: 'no-store' });
+  } catch {
+    mostrarPaso('paso-email');
+    return;
+  }
+  if (res.status === 401) { mostrarPaso('paso-email'); return; }
+  if (!res.ok) {
+    mostrarPaso('paso-email');
+    mensaje('msg-email', 'No se pudieron cargar tus presupuestos. Probá de nuevo en un rato.', 'error');
+    return;
+  }
+  const data = await res.json();
+  $('usuario-email').textContent = data.email;
+  const lista = data.presupuestos || [];
+  $('lista').innerHTML = lista.length
+    ? lista.map(p => `
+        <div class="item">
+          <div>
+            <div class="item-nombre">Presupuesto N.º ${esc(p.propuesta_id)}${p.cliente_nombre ? ' · ' + esc(p.cliente_nombre) : ''}</div>
+            <div class="item-datos">Enviado el ${esc(formatFecha(p.fecha_envio))} · ${Number(p.cantidad_productos) || 0} ${Number(p.cantidad_productos) === 1 ? 'producto' : 'productos'}</div>
+          </div>
+          <a class="btn" href="/propuesta.html?enviado=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Ver presupuesto</a>
+        </div>`).join('')
+    : `<div class="card vacio">Por ahora no hay presupuestos para este mail.<br>Si esperabas alguno, escribinos a <a href="mailto:hola@promoplanet.ar">hola@promoplanet.ar</a>.</div>`;
+  mostrarPaso('paso-lista');
+}
+
+// Si ya había una sesión abierta, se muestra directamente el listado.
+cargarLista();
+</script>
+</body>
+</html>
