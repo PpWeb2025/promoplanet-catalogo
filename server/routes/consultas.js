@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { Resend } = require('resend');
 const { limitar } = require('../middleware/limite');
 const { requireAdmin } = require('../middleware/auth');
-const { insertConsulta, marcarEnvioConsulta, getConsultas, setConsultaAtendida } = require('../db');
+const { insertConsulta, marcarEnvioConsulta, getConsultas, setConsultaAtendida, getProductoByCodigo } = require('../db');
 
 // Guarda el resultado del envío del mail sin frenar la respuesta si la base falla.
 function anotarEnvio(id, envio) {
@@ -33,6 +33,62 @@ function esc(v) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// ── Mail de confirmación al cliente ──
+// Solo repite datos del catálogo (nombre y código tomados de la base) y cantidades numéricas,
+// nunca los comentarios: así nadie puede usar el formulario para mandarle textos a terceros.
+const RESPONDER_A = 'hola@promoplanet.ar';
+
+async function productosParaConfirmacion(productos) {
+  const lineas = [];
+  for (const p of productos.slice(0, 30)) {
+    if (!p.codigo) continue;
+    let prod = null;
+    try { prod = await getProductoByCodigo(p.codigo); } catch { prod = null; }
+    if (!prod || prod.estado !== 'publicado') continue;
+    const cant = String(p.cantidad || '').replace(/[^0-9]/g, '').slice(0, 7);
+    lineas.push(`• ${esc(prod.nombre)} (${esc(prod.codigo)})${cant ? `: ${Number(cant).toLocaleString('es-AR')} unidades` : ''}`);
+  }
+  return lineas;
+}
+
+function htmlConfirmacion(nombre, empresa, lineasProductos) {
+  const p = 'margin:0 0 14px;font-size:15px;line-height:1.6;color:#333';
+  return `
+    <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
+      <div style="background:#003471;padding:20px 28px;border-radius:10px 10px 0 0">
+        <h1 style="color:#fff;margin:0;font-size:20px">PromoPlanet</h1>
+        <p style="color:#00A8B4;margin:4px 0 0;font-size:13px">Productos promocionales y regalos corporativos</p>
+      </div>
+      <div style="background:#fff;padding:24px 28px;border:1px solid #e2e4e8;border-top:0;border-radius:0 0 10px 10px">
+        <p style="${p}">Hola ${esc(nombre)}:</p>
+        <p style="${p}">Gracias por escribirnos. Recibimos tu solicitud de cotización para ${esc(empresa)} y ya la estamos revisando.</p>
+        ${lineasProductos.length ? `<p style="${p}">Estos son los productos que nos pediste:<br>${lineasProductos.join('<br>')}</p>` : ''}
+        <p style="${p}">Te vamos a enviar el presupuesto a este mail dentro de las próximas 24 a 48 horas. Cuando esté listo, también vas a poder verlo desde Ingreso clientes en <a href="https://promoplanet.ar/mis-presupuestos" style="color:#00A8B4">promoplanet.ar</a>.</p>
+        <p style="${p}">Si querés sumar algo o cambiar alguna cantidad, respondé este mail y lo tenemos en cuenta.</p>
+        <p style="margin:0;font-size:15px;line-height:1.6;color:#333">Saludos.</p>
+      </div>
+    </div>
+  `;
+}
+
+// Se manda después de avisar a PromoPlanet y no frena la respuesta: si falla, solo queda en el log.
+async function enviarConfirmacionCliente(resend, { nombre, empresa, email, productos }) {
+  try {
+    const lineas = await productosParaConfirmacion(productos);
+    const { error } = await resend.emails.send({
+      from: 'PromoPlanet <noreply@contact.promoplanet.ar>',
+      to: email,
+      reply_to: RESPONDER_A,
+      subject: 'Recibimos tu solicitud de cotización',
+      html: htmlConfirmacion(nombre, empresa, lineas),
+    });
+    if (error) console.error(`[consultas] No se pudo mandar la confirmación a ${email}: ${error.message}`);
+    else console.log(`[consultas] Confirmación enviada a ${email}`);
+  } catch (err) {
+    console.error(`[consultas] Error al mandar la confirmación a ${email}: ${err.message}`);
+  }
 }
 
 // Hasta 5 solicitudes por hora por visitante y 60 por hora en total, para frenar robots.
@@ -164,6 +220,7 @@ router.post('/', limiteConsultas, async (req, res) => {
 
     console.log(`[consultas] Enviada OK (Resend id ${data && data.id}) — ${empresa} <${email}>`);
     anotarEnvio(consultaId, 'enviada');
+    enviarConfirmacionCliente(resend, { nombre, empresa, email, productos });
     return res.json({ ok: true });
   } catch (err) {
     console.error(`[consultas] ERROR inesperado al enviar: ${err.message}. Consulta NO enviada:`, resumen);
