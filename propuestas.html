@@ -134,7 +134,11 @@ async function iniciarAdmin() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password: pwd }),
     });
-    if (!res.ok) { alert('Credenciales incorrectas'); return false; }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(res.status === 429 && err.error ? err.error : 'Credenciales incorrectas');
+      return false;
+    }
   } catch(e) { alert('Error al conectar con el servidor'); return false; }
   sessionStorage.setItem(SESSION_KEY, '1');
   return true;

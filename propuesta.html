@@ -1083,7 +1083,8 @@ function intentarLogin() {
           body: JSON.stringify({ username: usuario.value, password: clave.value }),
         });
         if (res.ok) { refrescarClientes(); cerrar(true); return; }
-        error.textContent = 'Usuario o contraseña incorrectos.';
+        const err = await res.json().catch(() => ({}));
+        error.textContent = res.status === 429 && err.error ? err.error : 'Usuario o contraseña incorrectos.';
         error.hidden = false;
         clave.value = '';
         clave.focus();

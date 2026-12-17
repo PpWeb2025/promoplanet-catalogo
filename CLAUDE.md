@@ -69,6 +69,9 @@ Todo se verificó en el código.
 - `express.static` se reemplazó por `guardedStatic`, con una lista de directorios permitidos (`STATIC_ALLOWED_DIRS`). Un archivo o carpeta nueva devuelve 404 hasta que se agrega a esa lista.
 - Las rutas sensibles pasan por el middleware `requireAdmin`.
 - Cloudflare bloquea con WAF los tipos de archivo sensibles.
+- Login del admin: 5 intentos fallidos cada 15 minutos por visitante (50 en total), con `server/middleware/limite.js` y la IP de `CF-Connecting-IP`. Los contadores viven en memoria y se borran con cada deploy.
+- `/api/consultas` (5 por hora por visitante) y `/api/suscripciones` (5 por hora) tienen límite y un campo trampa oculto `sitio_web`: si viene completo se responde ok sin enviar.
+- Todas las respuestas llevan HSTS, X-Frame-Options SAMEORIGIN, X-Content-Type-Options nosniff y Referrer-Policy (en `server/index.js`).
 
 ## Cómo trabajar acá
 

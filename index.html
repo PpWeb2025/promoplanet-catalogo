@@ -1327,6 +1327,9 @@
           <textarea id="f-comentarios" placeholder="Colores de marca, ocasión, destinatarios, dudas..."></textarea>
         </div>
       </div>
+      <div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true">
+        <input type="text" id="f-hp-campo" tabindex="-1" autocomplete="off">
+      </div>
       <div class="form-aviso" id="consulta-aviso" role="alert" aria-live="assertive"></div>
       <button class="btn-enviar" onclick="enviarConsulta()">Enviar solicitud de cotización →</button>
     </div>
@@ -1398,6 +1401,7 @@
       <p>Suscribite para recibir nuestras ofertas, lanzamientos y novedades del mundo promocional.</p>
       <form action="#" class="footer-form" onsubmit="return false;">
         <input type="email" placeholder="tu@email.com" aria-label="Tu email">
+        <span style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true"><input type="text" class="hp-campo" tabindex="-1" autocomplete="off"></span>
         <button type="submit">Suscribirse</button>
       </form>
     </div>
@@ -2351,6 +2355,7 @@ async function enviarConsulta() {
         area: document.getElementById('f-area').value,
         comentarios: document.getElementById('f-comentarios').value,
         productos: seleccion.map(p => ({ nombre: p.nombre, codigo: p.codigo, cantidad: p.cantidadConsulta })),
+        sitio_web: document.getElementById('f-hp-campo').value,
       }),
     });
     if (!res.ok) {
@@ -2896,7 +2901,7 @@ document.addEventListener('keydown', e => {
       const res = await fetch('/api/suscripciones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, sitio_web: (this.querySelector('.hp-campo') || {}).value || '' }),
       });
       const data = await res.json();
 
@@ -2976,7 +2981,11 @@ document.addEventListener('keydown', e => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password: pwd }),
       });
-      if (!res.ok) { alert('Credenciales incorrectas'); return; }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(res.status === 429 && err.error ? err.error : 'Credenciales incorrectas');
+        return;
+      }
     } catch {
       alert('No se pudo conectar con el servidor');
       return;

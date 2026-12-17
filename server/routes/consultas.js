@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const { Resend } = require('resend');
+const { limitar } = require('../middleware/limite');
 
 const DESTINO = process.env.CONSULTAS_TO || 'hola@promoplanet.ar';
 const REMITENTE = 'Catálogo PromoPlanet <noreply@contact.promoplanet.ar>';
@@ -26,8 +27,21 @@ function esc(v) {
     .replace(/'/g, '&#39;');
 }
 
-router.post('/', async (req, res) => {
+// Hasta 5 solicitudes por hora por visitante y 60 por hora en total, para frenar robots.
+const limiteConsultas = limitar(
+  { max: 5, ventanaMs: 60 * 60 * 1000, maxTotal: 60 },
+  'Recibimos varias solicitudes seguidas desde tu conexión. Probá de nuevo en un rato o escribinos a hola@promoplanet.ar.'
+);
+
+router.post('/', limiteConsultas, async (req, res) => {
   const body = req.body || {};
+
+  // Campo trampa: está oculto para las personas, solo lo completan los robots.
+  // Se responde como si se hubiera enviado, para que el robot no lo note.
+  if (body.sitio_web) {
+    console.log('[consultas] Descartada por campo trampa');
+    return res.json({ ok: true });
+  }
 
   const nombre = linea(body.nombre, 120);
   const empresa = linea(body.empresa, 120);

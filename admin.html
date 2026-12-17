@@ -1152,7 +1152,10 @@ async function login() {
     await Promise.all([renderTabla(), renderDashboard(), cargarMarcas(), cargarProveedores()]);
     renderCatAdmin();
   } else {
-    document.getElementById('login-error').style.display = 'block';
+    const err = await res.json().catch(() => ({}));
+    const aviso = document.getElementById('login-error');
+    aviso.textContent = res.status === 429 && err.error ? err.error : 'Contraseña incorrecta';
+    aviso.style.display = 'block';
   }
 }
 

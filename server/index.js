@@ -68,6 +68,19 @@ const PORT = process.env.PORT || 3000;
 
 app.use(require('./middleware/redirectOnrender'));
 
+// Encabezados de seguridad estándar en todas las respuestas:
+// - HSTS: el navegador usa siempre HTTPS para promoplanet.ar (un año).
+// - X-Frame-Options: otra web no puede mostrar este sitio dentro de un marco.
+// - X-Content-Type-Options: el navegador respeta el tipo de archivo declarado.
+// - Referrer-Policy: a otros sitios solo se les pasa el dominio, no la página exacta.
+app.use((req, res, next) => {
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
 // Comprime las respuestas de texto (HTML, JSON, CSS, JS, XML) para reducir el ancho de banda de salida.
 // Las imágenes ya salen comprimidas (WebP/JPEG) y el middleware las deja pasar sin tocarlas.
 app.use(compression());
