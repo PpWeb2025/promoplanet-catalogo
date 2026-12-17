@@ -1318,30 +1318,30 @@
       <div class="seleccion-list" id="seleccion-list"></div>
       <div class="form-row">
         <div class="form-group">
-          <label>Nombre y apellido *</label>
+          <label for="f-nombre">Nombre y apellido *</label>
           <input type="text" id="f-nombre" aria-describedby="err-nombre" placeholder="Ana García">
           <span class="campo-error" id="err-nombre"></span>
         </div>
         <div class="form-group">
-          <label>Empresa *</label>
+          <label for="f-empresa">Empresa *</label>
           <input type="text" id="f-empresa" aria-describedby="err-empresa" placeholder="Mi Empresa S.A.">
           <span class="campo-error" id="err-empresa"></span>
         </div>
         <div class="form-group">
-          <label>Email *</label>
+          <label for="f-email">Email *</label>
           <input type="email" id="f-email" aria-describedby="err-email" placeholder="ana@empresa.com">
           <span class="campo-error" id="err-email"></span>
         </div>
         <div class="form-group">
-          <label>Teléfono / WhatsApp</label>
+          <label for="f-tel">Teléfono / WhatsApp</label>
           <input type="tel" id="f-tel" placeholder="+54 11 ..." inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9+\s\-]/g,'')">
         </div>
         <div class="form-group">
-          <label>Fecha estimada de entrega</label>
+          <label for="f-fecha">Fecha estimada de entrega</label>
           <input type="date" id="f-fecha">
         </div>
         <div class="form-group">
-          <label>Área / Sector</label>
+          <label for="f-area">Área / Sector</label>
           <select id="f-area">
             <option value="">Seleccioná...</option>
             <option>Recursos Humanos</option>
@@ -1352,7 +1352,7 @@
           </select>
         </div>
         <div class="form-group full">
-          <label>Comentarios adicionales</label>
+          <label for="f-comentarios">Comentarios adicionales</label>
           <textarea id="f-comentarios" placeholder="Colores de marca, ocasión, destinatarios, dudas..."></textarea>
         </div>
       </div>
@@ -1598,6 +1598,16 @@ let IMG_FMT = 'webp';
   img.onload = img.onerror = function () { if (img.height !== 1) IMG_FMT = 'jpg'; };
   img.src = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAkA4JZQCdAEO/gHOAAA=';
 }());
+
+// Escapa texto para usarlo dentro de un atributo HTML (por ejemplo alt="..."),
+// así un nombre con comillas o signos < > no rompe la etiqueta.
+function escAttr(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
 function imgSrc(fotoId, w) {
   if (!fotoId) return '';
@@ -2089,7 +2099,7 @@ function renderProductos(lista) {
       <div class="product-img" id="card-img-${p.id}" data-idx="0">
         ${fotos
           ? `<div class="card-carousel-track" id="card-track-${p.id}">
-              ${fotos.map(f => `<img class="card-carousel-slide" src="${imgSrc(f, 400)}" alt="${p.nombre}" loading="lazy" decoding="async" width="400" height="300">`).join('')}
+              ${fotos.map(f => `<img class="card-carousel-slide" src="${imgSrc(f, 400)}" alt="${escAttr(p.nombre)}" loading="lazy" decoding="async" width="400" height="300">`).join('')}
              </div>`
           : `<span class="placeholder-icon">${p.emoji || '📦'}</span>`}
         ${multiImg ? `
@@ -2101,7 +2111,7 @@ function renderProductos(lista) {
         ${badgesHtml(p.badges, 2)}
         ${cintaCondicionHtml(p.badges)}
         ${p.marca_id && MARCAS[p.marca_id] && MARCAS[p.marca_id].logo_url
-          ? `<div class="marca-logo-badge"><img src="${logoSrc(MARCAS[p.marca_id].logo_url)}" alt="${MARCAS[p.marca_id].nombre}"></div>`
+          ? `<div class="marca-logo-badge"><img src="${logoSrc(MARCAS[p.marca_id].logo_url)}" alt="${escAttr(MARCAS[p.marca_id].nombre)}"></div>`
           : ''}
       </div>
       <div class="product-info">
@@ -2241,12 +2251,12 @@ function verProducto(id) {
     const thumbs = p.fotos.length > 1
       ? `<div class="gallery-thumbs">${p.fotos.map((f,i) =>
           `<div class="gallery-thumb${i===0?' active':''}" onclick="galleryGo(${i})">
-            <img src="${imgSrc(f, 200)}" alt="${p.nombre} ${i+1}" loading="lazy" decoding="async">
+            <img src="${imgSrc(f, 200)}" alt="${escAttr(p.nombre)} ${i+1}" loading="lazy" decoding="async">
           </div>`).join('')}</div>`
       : '';
     mpImg.innerHTML = `
       <div class="gallery-main" id="gallery-main">
-        <img id="gallery-img" src="${imgSrc(p.fotos[0], 800)}" alt="${p.nombre}">
+        <img id="gallery-img" src="${imgSrc(p.fotos[0], 800)}" alt="${escAttr(p.nombre)}">
         ${arrows}
       </div>
       ${thumbs}`;
@@ -2464,7 +2474,7 @@ function renderMarcasFilter() {
     const m = MARCAS[id];
     html += `<button class="cat-item ${marcaActiva === id ? 'active' : ''}" onclick="setMarca(${id})" style="display:flex;align-items:center;gap:7px">
       ${m.logo_url
-        ? `<img src="${logoSrc(m.logo_url)}" alt="${m.nombre}" style="width:18px;height:18px;object-fit:contain;border-radius:3px;background:#fff;flex-shrink:0">`
+        ? `<img src="${logoSrc(m.logo_url)}" alt="${escAttr(m.nombre)}" style="width:18px;height:18px;object-fit:contain;border-radius:3px;background:#fff;flex-shrink:0">`
         : `<span class="cat-dot" style="background:#94a3b8"></span>`}
       ${m.nombre}
     </button>`;
@@ -3098,5 +3108,7 @@ document.addEventListener('keydown', e => {
   };
 })();
 </script>
+<!-- Estadísticas de visitas de Cloudflare (Web Analytics): no usa cookies. -->
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "bb57ffd8d9f94d58b81ae2a5a4e8c6c1"}'></script>
 </body>
 </html>

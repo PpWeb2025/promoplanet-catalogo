@@ -109,6 +109,7 @@ async function initDb() {
     "ALTER TABLE productos ADD COLUMN codigo_proveedor TEXT DEFAULT ''",
     "ALTER TABLE productos ADD COLUMN nombre_proveedor TEXT DEFAULT ''",
     "ALTER TABLE productos ADD COLUMN referencia_proveedor TEXT DEFAULT ''",
+    "ALTER TABLE productos ADD COLUMN updated_at TEXT DEFAULT NULL",
   ]) {
     try { await client.execute(col); } catch {}
   }
@@ -183,6 +184,33 @@ async function initDb() {
     )
   `);
 
+  // Sesiones del admin: así sobreviven a los reinicios del servidor (ver lib/sesionesTurso.js).
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS sesiones (
+      sid    TEXT PRIMARY KEY,
+      datos  TEXT NOT NULL,
+      expira INTEGER NOT NULL
+    )
+  `);
+
+  // Copia de cada solicitud de cotización que llega desde la web, aunque el mail no salga.
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS consultas (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      fecha         TEXT NOT NULL,
+      nombre        TEXT DEFAULT '',
+      empresa       TEXT DEFAULT '',
+      email         TEXT DEFAULT '',
+      telefono      TEXT DEFAULT '',
+      area          TEXT DEFAULT '',
+      fecha_entrega TEXT DEFAULT '',
+      comentarios   TEXT DEFAULT '',
+      productos     TEXT DEFAULT '[]',
+      envio         TEXT DEFAULT 'pendiente',
+      atendida      INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+
   for (const nombre of ['Zecat', 'Stocksur', 'Xtrade', 'Improm', 'Nuevas Formas', 'Maya']) {
     await client.execute({
       sql: 'INSERT OR IGNORE INTO proveedores (nombre, nombre_normalizado) VALUES (?, ?)',
@@ -225,6 +253,7 @@ async function insertProducto(data) {
     created_at: new Date().toISOString(),
   });
   delete row.id;
+  row.updated_at = new Date().toISOString();
   const cols = Object.keys(row);
   const result = await client.execute({
     sql: `INSERT INTO productos (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
@@ -237,6 +266,7 @@ async function updateProducto(id, data) {
   const row = serializeRow(data);
   delete row.id;
   delete row.created_at;
+  row.updated_at = new Date().toISOString();
   const cols = Object.keys(row);
   await client.execute({
     sql: `UPDATE productos SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`,
@@ -464,8 +494,42 @@ async function promoverRetroactivo() {
   return { ajustes, promovidos };
 }
 
+// ── Consultas (solicitudes de cotización de la web) ──
+
+async function insertConsulta(c) {
+  const r = await client.execute({
+    sql: `INSERT INTO consultas (fecha, nombre, empresa, email, telefono, area, fecha_entrega, comentarios, productos, envio)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente')`,
+    args: [new Date().toISOString(), c.nombre, c.empresa, c.email, c.telefono, c.area, c.fecha, c.comentarios, JSON.stringify(c.productos || [])],
+  });
+  return Number(r.lastInsertRowid);
+}
+
+async function marcarEnvioConsulta(id, envio) {
+  await client.execute({ sql: 'UPDATE consultas SET envio = ? WHERE id = ?', args: [envio, id] });
+}
+
+async function getConsultas(limite = 300) {
+  const r = await client.execute({ sql: 'SELECT * FROM consultas ORDER BY id DESC LIMIT ?', args: [limite] });
+  return r.rows.map(row => {
+    const o = { ...row };
+    try { o.productos = JSON.parse(o.productos || '[]'); } catch { o.productos = []; }
+    o.atendida = !!Number(o.atendida);
+    return o;
+  });
+}
+
+async function setConsultaAtendida(id, atendida) {
+  await client.execute({ sql: 'UPDATE consultas SET atendida = ? WHERE id = ?', args: [atendida ? 1 : 0, id] });
+}
+
+function getClient() {
+  return client;
+}
+
 module.exports = {
-  initDb,
+  initDb, getClient,
+  insertConsulta, marcarEnvioConsulta, getConsultas, setConsultaAtendida,
   getProductos, getProductoById, insertProducto, updateProducto, deleteProducto, getProductoByCodigo,
   getMarcas, getMarcaById, insertMarca, updateMarca, deleteMarca,
   getClientes, getClienteById, insertCliente, updateCliente, deleteCliente,

@@ -1,6 +1,14 @@
 const router = require('express').Router();
 const { Resend } = require('resend');
 const { limitar } = require('../middleware/limite');
+const { requireAdmin } = require('../middleware/auth');
+const { insertConsulta, marcarEnvioConsulta, getConsultas, setConsultaAtendida } = require('../db');
+
+// Guarda el resultado del envío del mail sin frenar la respuesta si la base falla.
+function anotarEnvio(id, envio) {
+  if (!id) return;
+  marcarEnvioConsulta(id, envio).catch(err => console.error(`[consultas] No se pudo anotar el envío de la #${id}: ${err.message}`));
+}
 
 const DESTINO = process.env.CONSULTAS_TO || 'hola@promoplanet.ar';
 const REMITENTE = 'Catálogo PromoPlanet <noreply@contact.promoplanet.ar>';
@@ -69,6 +77,15 @@ router.post('/', limiteConsultas, async (req, res) => {
   // así se puede recuperar el pedido aunque el mail no haya salido.
   const resumen = JSON.stringify({ nombre, empresa, email, telefono, fecha, area, comentarios, productos });
 
+  // Se guarda una copia en la base antes de mandar el mail, para que la consulta no se pierda
+  // aunque el envío falle. Si la base no responde, se sigue igual con el mail.
+  let consultaId = null;
+  try {
+    consultaId = await insertConsulta({ nombre, empresa, email, telefono, fecha, area, comentarios, productos });
+  } catch (err) {
+    console.error(`[consultas] No se pudo guardar en la base: ${err.message}`);
+  }
+
   const productosTexto = productos
     .map(p => `• ${esc(p.nombre)} (${esc(p.codigo)}) — ${esc(p.cantidad)} unidades`)
     .join('<br>');
@@ -114,12 +131,14 @@ router.post('/', limiteConsultas, async (req, res) => {
     // En Render (producción) la falta de la clave es un error real: no se debe decir "enviada".
     if (process.env.RENDER) {
       console.error('[consultas] ERROR: falta RESEND_API_KEY. Consulta NO enviada:', resumen);
+      anotarEnvio(consultaId, 'error');
       return res.status(500).json({ error: MSG_ERROR });
     }
     // En desarrollo local se muestra en consola.
     console.log('\n========== CONSULTA RECIBIDA (sin API key) ==========');
     console.log(`De: ${nombre} <${email}> — ${empresa}`);
     console.log('=====================================================\n');
+    anotarEnvio(consultaId, 'consola');
     return res.json({ ok: true, modo: 'consola' });
   }
 
@@ -139,14 +158,41 @@ router.post('/', limiteConsultas, async (req, res) => {
         `[consultas] ERROR: Resend rechazó el envío (${error.statusCode || 's/c'} ${error.name || ''}): ${error.message}. Consulta NO enviada:`,
         resumen
       );
+      anotarEnvio(consultaId, 'error');
       return res.status(502).json({ error: MSG_ERROR });
     }
 
     console.log(`[consultas] Enviada OK (Resend id ${data && data.id}) — ${empresa} <${email}>`);
+    anotarEnvio(consultaId, 'enviada');
     return res.json({ ok: true });
   } catch (err) {
     console.error(`[consultas] ERROR inesperado al enviar: ${err.message}. Consulta NO enviada:`, resumen);
+    anotarEnvio(consultaId, 'error');
     return res.status(500).json({ error: MSG_ERROR });
+  }
+});
+
+// ── Admin: listado de las solicitudes guardadas ──
+
+router.get('/', requireAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await getConsultas());
+  } catch (err) {
+    console.error('[consultas] Error al listar:', err.message);
+    res.status(500).json({ error: 'No se pudieron cargar las consultas.' });
+  }
+});
+
+router.patch('/:id', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Consulta inválida.' });
+  try {
+    await setConsultaAtendida(id, !!(req.body && req.body.atendida));
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[consultas] Error al marcar:', err.message);
+    res.status(500).json({ error: 'No se pudo actualizar la consulta.' });
   }
 });
 

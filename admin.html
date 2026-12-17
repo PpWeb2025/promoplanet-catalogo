@@ -334,6 +334,9 @@
       <button class="nav-item" onclick="showSection('clientes', this)" title="Clientes">
         <span class="icon">👥</span> <span class="nav-label">Clientes</span>
       </button>
+      <button class="nav-item" onclick="showSection('consultas', this)" title="Cotizaciones recibidas">
+        <span class="icon">📨</span> <span class="nav-label">Cotizaciones recibidas</span>
+      </button>
       <div class="nav-section">Configuración</div>
       <button class="nav-item" onclick="showSection('categorias', this)" title="Categorías">
         <span class="icon">🗂️</span> <span class="nav-label">Categorías</span>
@@ -838,6 +841,38 @@
         </div>
       </div>
 
+      <!-- COTIZACIONES RECIBIDAS (formulario de la web) -->
+      <div class="section" id="sec-consultas">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">📨 Cotizaciones recibidas</span>
+            <label style="font-size:0.8rem;display:flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" id="consultas-solo-pendientes" onchange="renderConsultas()"> Solo sin atender
+            </label>
+          </div>
+          <p style="font-size:0.8rem;color:var(--texto-suave);margin:0 0 12px">Copia de cada solicitud que llega desde el formulario de la web, también las que no se pudieron mandar por mail.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Contacto</th>
+                  <th>Productos</th>
+                  <th>Comentarios</th>
+                  <th>Mail</th>
+                  <th>Atendida</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-consultas"></tbody>
+            </table>
+            <div class="empty-table" id="consultas-empty" style="display:none">
+              <div class="icon">📨</div>
+              <p id="consultas-empty-texto">Todavía no llegaron solicitudes desde la web.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div><!-- /page-content -->
   </div><!-- /main-content -->
 </div><!-- /app -->
@@ -1270,7 +1305,7 @@ async function getProductos() {
 // ============================================================
 // NAVEGACIÓN
 // ============================================================
-const SEC_TITLES = { dashboard:'Dashboard', productos:'Productos', agregar:'Agregar producto', proveedor:'Importar de proveedor', importar:'Importar de Drive', clientes:'Clientes', categorias:'Categorías', marcas:'Marcas', exportar:'Exportar datos' };
+const SEC_TITLES = { dashboard:'Dashboard', productos:'Productos', agregar:'Agregar producto', proveedor:'Importar de proveedor', importar:'Importar de Drive', clientes:'Clientes', consultas:'Cotizaciones recibidas', categorias:'Categorías', marcas:'Marcas', exportar:'Exportar datos' };
 
 function showSection(id, btn, skipRender) {
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
@@ -1283,6 +1318,7 @@ function showSection(id, btn, skipRender) {
   if (id === 'agregar') initAgregarSection();
   if (id === 'marcas') renderMarcas();
   if (id === 'clientes') renderClientes();
+  if (id === 'consultas') renderConsultas();
 }
 
 async function verCategoria(catId) {
@@ -3138,6 +3174,91 @@ let _clientesBuscarTimer = null;
 function buscarClientesDebounce() {
   clearTimeout(_clientesBuscarTimer);
   _clientesBuscarTimer = setTimeout(renderClientes, 300);
+}
+
+// ============================================================
+// COTIZACIONES RECIBIDAS
+// ============================================================
+// Todo lo que muestra esta sección lo escribió un visitante de la web, por eso se escapa siempre.
+function escConsulta(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const CONSULTA_ENVIO = {
+  enviada:   '<span style="color:#1a8754">Enviado</span>',
+  error:     '<span style="color:#c0392b;font-weight:600">No salió</span>',
+  pendiente: '<span style="color:#b7791f">Sin confirmar</span>',
+  consola:   '<span style="color:var(--texto-suave)">Prueba local</span>',
+};
+
+async function renderConsultas() {
+  const tbody = document.getElementById('tabla-consultas');
+  const empty = document.getElementById('consultas-empty');
+  const emptyTexto = document.getElementById('consultas-empty-texto');
+  const soloPendientes = document.getElementById('consultas-solo-pendientes').checked;
+  let lista = [];
+  try {
+    const res = await fetch('/api/consultas');
+    if (!res.ok) throw new Error();
+    lista = await res.json();
+  } catch {
+    tbody.innerHTML = '';
+    emptyTexto.textContent = 'No se pudieron cargar las solicitudes. Probá de nuevo en un rato.';
+    empty.style.display = 'block';
+    return;
+  }
+  if (soloPendientes) lista = lista.filter(c => !c.atendida);
+  if (!lista.length) {
+    tbody.innerHTML = '';
+    emptyTexto.textContent = soloPendientes
+      ? 'No hay solicitudes sin atender.'
+      : 'Todavía no llegaron solicitudes desde la web.';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  const suave = t => `<span style="font-size:0.72rem;color:var(--texto-suave)">${t}</span>`;
+  tbody.innerHTML = lista.map(c => {
+    const fecha = new Date(c.fecha);
+    const fechaTxt = isNaN(fecha) ? escConsulta(c.fecha)
+      : fecha.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const prods = (c.productos || []).map(p =>
+      `${escConsulta(p.nombre)} ${suave('(' + escConsulta(p.codigo) + ')')} — ${escConsulta(p.cantidad)} u.`
+    ).join('<br>') || '—';
+    const extras = [
+      c.telefono ? 'Tel. ' + escConsulta(c.telefono) : '',
+      c.area ? 'Área: ' + escConsulta(c.area) : '',
+      c.fecha_entrega ? 'Entrega: ' + escConsulta(c.fecha_entrega) : '',
+    ].filter(Boolean).join('<br>');
+    return `
+    <tr style="${c.atendida ? 'opacity:0.55' : ''}">
+      <td style="white-space:nowrap;font-size:0.8rem">${fechaTxt}</td>
+      <td><strong>${escConsulta(c.empresa)}</strong><br>${escConsulta(c.nombre)}<br><a href="mailto:${escConsulta(c.email)}">${escConsulta(c.email)}</a>${extras ? '<br>' + suave(extras) : ''}</td>
+      <td style="font-size:0.8rem">${prods}</td>
+      <td style="font-size:0.8rem;max-width:260px;white-space:pre-wrap">${escConsulta(c.comentarios) || '—'}</td>
+      <td style="font-size:0.8rem">${CONSULTA_ENVIO[c.envio] || escConsulta(c.envio)}</td>
+      <td><input type="checkbox" ${c.atendida ? 'checked' : ''} onchange="marcarConsulta(${Number(c.id)}, this.checked)" title="Marcar como atendida"></td>
+    </tr>`;
+  }).join('');
+}
+
+async function marcarConsulta(id, atendida) {
+  try {
+    const res = await fetch('/api/consultas/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ atendida }),
+    });
+    if (!res.ok) throw new Error();
+  } catch {
+    alert('No se pudo guardar el cambio. Probá de nuevo.');
+  }
+  renderConsultas();
 }
 
 async function renderClientes() {

@@ -5,7 +5,8 @@ const session = require('express-session');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
-const { initDb, getProductos, getProductoByCodigo, getMarcaById } = require('./db');
+const { initDb, getClient, getProductos, getProductoByCodigo, getMarcaById } = require('./db');
+const { SesionesTurso } = require('./lib/sesionesTurso');
 
 // Las etiquetas para compartir y los datos de la empresa de la portada van entre marcas en index.html.
 // Las fichas y las landings ponen las suyas, así que se quitan las de la portada para no duplicarlas.
@@ -88,6 +89,17 @@ app.use((req, res, next) => {
   next();
 });
 
+// Rutas que solo piden los robots que buscan fallas (WordPress, PHP, archivos de configuración, copias de seguridad).
+// Este sitio no tiene ninguna de ellas, así que se responde un 404 corto en el acto,
+// sin armar la página de error completa ni tocar la base de datos.
+const RUTA_ATAQUE_RE = /(?:^|\/)(?:wp-[^/]*|wordpress|xmlrpc\.php|phpmyadmin|pma|cgi-bin|\.git|\.svn|\.hg|\.env[^/]*|\.aws|\.ssh|\.htaccess|\.htpasswd|\.ds_store|vendor\/phpunit|server-status)(?:\/|$)|\.(?:php\d?|phtml|asp|aspx|jsp|cgi|sql|bak|old|swp|ini|log|yml|yaml|config|conf|env)$/i;
+
+app.use((req, res, next) => {
+  if (!RUTA_ATAQUE_RE.test(req.path)) return next();
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.status(404).type('text/plain').send('Not found');
+});
+
 // Comprime las respuestas de texto (HTML, JSON, CSS, JS, XML) para reducir el ancho de banda de salida.
 // Las imágenes ya salen comprimidas (WebP/JPEG) y el middleware las deja pasar sin tocarlas.
 app.use(compression());
@@ -99,8 +111,9 @@ if (!SESSION_SECRET) {
 
 app.set('trust proxy', 1);
 
-// MemoryStore es suficiente para uso local de un solo usuario
+// Las sesiones se guardan en la base (Turso), así un reinicio de Render no cierra la sesión del admin.
 app.use(session({
+    store: new SesionesTurso(getClient),
     secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
@@ -163,9 +176,12 @@ app.get('/sitemap.xml', async (req, res) => {
       return `  <url><loc>https://promoplanet.ar${seg}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`;
     }).join('\n');
     const productos = await getProductos({ soloPublicados: true });
-    const prodUrls = productos.map(p =>
-      `  <url><loc>https://promoplanet.ar/producto/${encodeURIComponent(p.codigo)}</loc><changefreq>weekly</changefreq></url>`
-    ).join('\n');
+    // lastmod: fecha del último cambio de la ficha (o la de carga, en las que no se tocaron desde entonces).
+    const prodUrls = productos.map(p => {
+      const fecha = String(p.updated_at || p.fecha_carga || '').slice(0, 10);
+      const lastmod = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `<lastmod>${fecha}</lastmod>` : '';
+      return `  <url><loc>https://promoplanet.ar/producto/${encodeURIComponent(p.codigo)}</loc>${lastmod}<changefreq>weekly</changefreq></url>`;
+    }).join('\n');
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://promoplanet.ar/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n  <url><loc>https://promoplanet.ar/clientes</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>\n${landingUrls}\n${prodUrls}\n</urlset>`;
     res.type('application/xml');
     res.send(xml);
