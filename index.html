@@ -452,23 +452,23 @@
   .chip-filtro button:hover, .chip-filtro button:focus-visible { background: rgba(0,52,113,0.12); }
   .chip-limpiar { background: none; border: none; cursor: pointer; color: var(--celeste); font-family: 'DM Sans', sans-serif; font-size: 0.78rem; font-weight: 500; text-decoration: underline; padding: 0.28rem 0.4rem; }
   .chip-limpiar:hover { color: var(--azul); }
-  .marcas-home .cats-header { margin-bottom: 0.75rem; }
-  .marcas-carrusel { position: relative; background: var(--blanco); border: 1px solid var(--gris-borde); border-radius: var(--radio); padding: 0.5rem 2.8rem; }
+  .marcas-home .cats-header { margin-bottom: 0.4rem; }
+  .marcas-carrusel { position: relative; padding: 0.15rem 2.4rem; }
   .marcas-strip { display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
   .marcas-strip::-webkit-scrollbar { display: none; }
   .marca-tile {
-    flex: 0 0 168px; display: flex; align-items: center; justify-content: center; height: 84px; padding: 0.6rem 1rem;
+    flex: 0 0 120px; display: flex; align-items: center; justify-content: center; height: 54px; padding: 0.4rem 0.85rem;
     background: transparent; border: none; border-radius: 8px;
-    cursor: pointer; transition: background 0.15s; font-family: 'DM Sans', sans-serif;
+    cursor: pointer; font-family: 'DM Sans', sans-serif;
     font-size: 0.85rem; color: var(--azul); font-weight: 600;
   }
-  .marca-tile:hover, .marca-tile:focus-visible { background: rgba(0,52,113,0.05); }
-  .marca-tile img { max-width: 100%; max-height: 58px; object-fit: contain; }
-  .marcas-flecha { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--gris-borde); background: var(--blanco); color: var(--azul); font-size: 1.1rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 2; }
+  .marca-tile img { max-width: 100%; max-height: 32px; object-fit: contain; filter: grayscale(1); opacity: 0.6; transition: filter 0.2s, opacity 0.2s; }
+  .marca-tile:hover img, .marca-tile:focus-visible img { filter: none; opacity: 1; }
+  .marcas-flecha { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--gris-borde); background: var(--blanco); color: var(--azul); font-size: 1.1rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 2; }
   .marcas-flecha:hover, .marcas-flecha:focus-visible { border-color: var(--celeste); color: var(--celeste); }
   .marcas-flecha.izq { left: 0.45rem; }
   .marcas-flecha.der { right: 0.45rem; }
-  .marcas-carrusel.sin-flechas { padding: 0.5rem 0.75rem; }
+  .marcas-carrusel.sin-flechas { padding: 0.15rem 0; }
   .marcas-carrusel.sin-flechas .marcas-flecha { display: none; }
   .view-toggle { display: flex; gap: 4px; }
   .view-btn { width: 30px; height: 30px; border: 1.5px solid var(--gris-borde); border-radius: 6px; background: var(--blanco); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
@@ -891,10 +891,10 @@
       background: var(--blanco); border-top: 1px solid var(--gris-borde);
     }
     body.filtros-abiertos .cat-item { padding: 0.6rem 0.75rem; font-size: 0.95rem; }
-    .marcas-carrusel { padding: 0.35rem 2.3rem; }
-    .marca-tile { flex: 0 0 128px; height: 66px; padding: 0.5rem 0.7rem; }
-    .marca-tile img { max-height: 44px; }
-    .marcas-flecha { width: 28px; height: 28px; font-size: 1rem; }
+    .marcas-carrusel { padding: 0.1rem 2rem; }
+    .marca-tile { flex: 0 0 96px; height: 46px; padding: 0.35rem 0.6rem; }
+    .marca-tile img { max-height: 26px; }
+    .marcas-flecha { width: 26px; height: 26px; font-size: 1rem; }
     .marcas-flecha.izq { left: 0.3rem; }
     .marcas-flecha.der { right: 0.3rem; }
     .form-row { grid-template-columns: 1fr; }
@@ -1847,9 +1847,9 @@ function imgSrc(fotoId, w) {
   return w ? `${base}?w=${w}&fmt=${IMG_FMT}` : `${base}?fmt=${IMG_FMT}`;
 }
 
-// Franja de marcas: logo más grande y sin márgenes blancos, para que todos se vean parejos.
+// Franja de marcas: logo sin márgenes blancos, para que todos se vean parejos.
 function logoSrcFranja(url) {
-  if (url && url.startsWith('/api/drive/imagen/') && !url.includes('?')) return `${url}?w=400&fmt=${IMG_FMT}&recorte=1`;
+  if (url && url.startsWith('/api/drive/imagen/') && !url.includes('?')) return `${url}?w=200&fmt=${IMG_FMT}&recorte=1`;
   return logoSrc(url);
 }
 
