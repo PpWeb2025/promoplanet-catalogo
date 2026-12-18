@@ -434,7 +434,24 @@
   .btn-ver-resultados { width: 100%; padding: 0.85rem; border: none; border-radius: 10px; background: var(--azul); color: #fff; font-family: 'DM Sans', sans-serif; font-size: 1rem; font-weight: 600; cursor: pointer; }
   .marcas-mas { background: none; border: none; cursor: pointer; color: var(--celeste); font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500; padding: 0.4rem 0.75rem; }
   .marcas-mas:hover { color: var(--azul); }
-  .marcas-home { margin-top: 2.75rem; }
+  .marcas-home { margin: 0 0 2rem; }
+  /* CHIPS DE FILTROS ACTIVOS */
+  .filtros-activos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin: -0.5rem 0 1.1rem; }
+  .chip-filtro {
+    display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%;
+    padding: 0.28rem 0.3rem 0.28rem 0.75rem; border-radius: 999px;
+    background: rgba(0,168,180,0.1); border: 1px solid rgba(0,168,180,0.35);
+    color: var(--azul); font-family: 'DM Sans', sans-serif; font-size: 0.78rem; line-height: 1.3;
+  }
+  .chip-filtro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip-filtro button {
+    flex-shrink: 0; width: 22px; height: 22px; border: none; border-radius: 50%; cursor: pointer;
+    background: transparent; color: var(--azul); font-size: 0.78rem; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .chip-filtro button:hover, .chip-filtro button:focus-visible { background: rgba(0,52,113,0.12); }
+  .chip-limpiar { background: none; border: none; cursor: pointer; color: var(--celeste); font-family: 'DM Sans', sans-serif; font-size: 0.78rem; font-weight: 500; text-decoration: underline; padding: 0.28rem 0.4rem; }
+  .chip-limpiar:hover { color: var(--azul); }
   .marcas-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 0.75rem; }
   .marca-tile {
     display: flex; align-items: center; justify-content: center; height: 74px; padding: 0.6rem;
@@ -718,6 +735,37 @@
   .cat-name { font-size: 0.72rem; font-weight: 600; color: var(--azul); line-height: 1.25; }
   .cat-count { font-size: 0.68rem; color: var(--texto-suave); }
   .cat-emoji { display: none; }
+
+  /* ENTRADAS POR ÁREA */
+  .area-block { margin-bottom: 2rem; }
+  .area-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 0.85rem; }
+  .area-card {
+    display: flex; align-items: center; gap: 0.8rem; padding: 1rem; text-align: left; cursor: pointer;
+    background: var(--blanco); border: 1.5px solid var(--gris-borde); border-radius: 12px;
+    font-family: inherit; color: var(--azul); min-width: 0;
+    transition: transform 0.22s, box-shadow 0.22s, border-color 0.22s;
+  }
+  .area-card:hover { transform: translateY(-3px); box-shadow: 0 8px 28px rgba(0,52,113,0.11); border-color: var(--celeste); }
+  .area-card:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
+  .area-card.active { border-color: var(--celeste); box-shadow: 0 0 0 1px var(--celeste); }
+  .area-icon {
+    flex-shrink: 0; width: 44px; height: 44px; border-radius: 11px;
+    background: var(--azul); color: #fff; display: flex; align-items: center; justify-content: center;
+  }
+  .area-icon svg { width: 22px; height: 22px; }
+  .area-card.active .area-icon { background: #00858F; }
+  .area-txt { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+  .area-name { font-size: 0.95rem; font-weight: 600; line-height: 1.25; }
+  .area-desc { font-size: 0.76rem; color: var(--texto-suave); line-height: 1.35; }
+  @media (max-width: 900px) {
+    .area-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 768px) {
+    .area-grid { gap: 8px; }
+    .area-card { flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.85rem; }
+    .area-card:hover { transform: none; box-shadow: none; }
+    .area-icon { width: 38px; height: 38px; }
+  }
 
   /* ENTRADAS POR OCASIÓN */
   .occ-block { margin-bottom: 1.75rem; }
@@ -1258,6 +1306,28 @@
 <!-- CATEGORÍAS GRID -->
 <section class="cats-section" id="categorias">
   <div class="cats-inner">
+    <div class="area-block" id="areas">
+      <h2 class="section-title">¿Para qué área comprás?</h2>
+      <p class="section-sub">Elegí tu sector y te mostramos los productos que más se piden.</p>
+      <div class="area-grid">
+        <button type="button" class="area-card" data-area="rrhh" onclick="setAreaFromGrid('rrhh')">
+          <span class="area-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <span class="area-txt"><span class="area-name">Recursos Humanos</span><span class="area-desc">Onboarding, reconocimiento y capacitaciones</span></span>
+        </button>
+        <button type="button" class="area-card" data-area="marketing" onclick="setAreaFromGrid('marketing')">
+          <span class="area-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span>
+          <span class="area-txt"><span class="area-name">Marketing</span><span class="area-desc">Eventos, ferias y lanzamientos</span></span>
+        </button>
+        <button type="button" class="area-card" data-area="compras" onclick="areaCompras()">
+          <span class="area-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></svg></span>
+          <span class="area-txt"><span class="area-name">Compras</span><span class="area-desc">Búsqueda por código y pedido mínimo</span></span>
+        </button>
+        <button type="button" class="area-card" data-area="kits" onclick="toggleKit(true)">
+          <span class="area-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg></span>
+          <span class="area-txt"><span class="area-name">Kits armados</span><span class="area-desc">Combos listos para regalar</span></span>
+        </button>
+      </div>
+    </div>
     <div class="occ-block" id="ocasiones">
       <h2 class="section-title">Explorá por ocasión</h2>
       <p class="section-sub">Elegí según para qué es el regalo.</p>
@@ -1289,13 +1359,6 @@
         </button>
       </div>
     </div>
-    <div class="cats-header">
-      <div class="cats-header-text">
-        <h2 class="section-title">Explorá por categoría</h2>
-        <p class="section-sub">Productos para cada momento, equipo y ocasión.</p>
-      </div>
-    </div>
-    <div class="cats-grid" id="cats-grid"></div>
     <div class="marcas-home" id="marcas-home" style="display:none">
       <div class="cats-header">
         <div class="cats-header-text">
@@ -1305,6 +1368,13 @@
       </div>
       <div class="marcas-strip" id="marcas-strip"></div>
     </div>
+    <div class="cats-header">
+      <div class="cats-header-text">
+        <h2 class="section-title">Explorá por categoría</h2>
+        <p class="section-sub">Productos para cada momento, equipo y ocasión.</p>
+      </div>
+    </div>
+    <div class="cats-grid" id="cats-grid"></div>
   </div>
 </section>
 
@@ -1374,6 +1444,18 @@
         <span class="cat-dot" style="background:#f59e0b"></span> ⭐ Directivo
       </button>
     </div>
+    <div class="sidebar-section">
+      <div class="sidebar-title">Pedido mínimo</div>
+      <button class="cat-item active" data-min="todos" onclick="setMin('todos')">
+        <span class="cat-dot" style="background:var(--celeste)"></span> Cualquier cantidad
+      </button>
+      <button class="cat-item" data-min="50" onclick="setMin(50)">
+        <span class="cat-dot" style="background:#0ea5e9"></span> Hasta 50 unidades
+      </button>
+      <button class="cat-item" data-min="250" onclick="setMin(250)">
+        <span class="cat-dot" style="background:#003471"></span> Hasta 250 unidades
+      </button>
+    </div>
     <div class="sidebar-movil-pie">
       <button type="button" class="btn-ver-resultados" id="btn-ver-resultados" onclick="cerrarFiltros(true)">Ver productos</button>
     </div>
@@ -1405,6 +1487,7 @@
       </div>
       </div>
     </div>
+    <div class="filtros-activos" id="filtros-activos" style="display:none" aria-label="Filtros aplicados"></div>
     <div class="products-grid" id="products-grid"></div>
     <div class="ver-mas-wrap" id="ver-mas-wrap" style="display:none">
       <button type="button" class="btn-ver-mas" id="btn-ver-mas" onclick="mostrarMasProductos()">Ver más productos</button>
@@ -1895,6 +1978,16 @@ let sortActivo = 'nuevo';
 let tagActivo = 'todos';
 let ecoActivo = false;
 let marcaActiva = 'todos';
+let areaActiva = 'todos';
+let kitActivo = false;
+let minRango = 'todos';
+
+// Entradas por área de la portada: cada área agrupa las ocasiones que más compra ese sector.
+const AREAS = {
+  rrhh: { nombre: 'Recursos Humanos', ocasiones: ['onboarding', 'reconocimiento', 'capacitacion'] },
+  marketing: { nombre: 'Marketing', ocasiones: ['evento'] },
+};
+const DEST_LABEL = { colaborador: 'Colaborador', cliente: 'Cliente', directivo: 'Directivo' };
 
 function syncUrl(path) {
   if (location.pathname !== path) history.pushState({}, '', path);
@@ -1935,7 +2028,10 @@ function renderCatSidebar() {
   html += `<div style="border-top:1px solid rgba(0,168,180,0.15);margin:8px 0 4px"></div>
   <a class="cat-item ${ecoActivo ? 'active' : ''}" href="/sustentable" onclick="return toggleEcoLink(event)">
     <span class="cat-dot" style="background:#16a34a"></span> 🌿 Eco / Sustentable
-  </a>`;
+  </a>
+  <button class="cat-item ${kitActivo ? 'active' : ''}" onclick="toggleKit()">
+    <span class="cat-dot" style="background:#7c3aed"></span> 🎁 Kits armados
+  </button>`;
   el.innerHTML = html;
 }
 
@@ -2164,6 +2260,10 @@ function filtrar() {
     if (tagActivo !== 'todos' && !(p.tags || []).includes(tagActivo)) return false;
     if (ecoActivo && !(p.badges || []).includes('ecofriendly')) return false;
     if (marcaActiva !== 'todos' && p.marca_id !== marcaActiva) return false;
+    if (areaActiva !== 'todos' && AREAS[areaActiva] &&
+        !AREAS[areaActiva].ocasiones.some(o => (p.ocasiones || []).includes(o))) return false;
+    if (kitActivo && !(p.badges || []).includes('kit')) return false;
+    if (minRango !== 'todos' && (Number(p.minimo) || 0) > minRango) return false;
     return true;
   });
 
@@ -2190,6 +2290,7 @@ function filtrar() {
 
   renderProductos(visible);
   actualizarClearFilters();
+  renderChipsFiltros(q);
   actualizarBotonResultados(visible.length);
 }
 
@@ -2720,12 +2821,14 @@ function setMarca(id) {
 function hayFiltrosActivos() {
   return catActiva !== 'todos' || subcatActiva !== 'todos' ||
          destActivo !== 'todos' || occActiva !== 'todos' ||
-         tagActivo !== 'todos' || ecoActivo || marcaActiva !== 'todos';
+         tagActivo !== 'todos' || ecoActivo || marcaActiva !== 'todos' ||
+         areaActiva !== 'todos' || kitActivo || minRango !== 'todos';
 }
 
 function contarFiltrosActivos() {
   return [catActiva !== 'todos', subcatActiva !== 'todos', destActivo !== 'todos',
-          occActiva !== 'todos', tagActivo !== 'todos', ecoActivo, marcaActiva !== 'todos']
+          occActiva !== 'todos', tagActivo !== 'todos', ecoActivo, marcaActiva !== 'todos',
+          areaActiva !== 'todos', kitActivo, minRango !== 'todos']
     .filter(Boolean).length;
 }
 
@@ -2781,20 +2884,134 @@ function limpiarFiltros() {
   tagActivo = 'todos';
   ecoActivo = false;
   marcaActiva = 'todos';
-  document.querySelectorAll('[data-dest]').forEach(e => {
-    e.classList.toggle('active', e.dataset.dest === 'todos');
-  });
-  document.querySelectorAll('[data-occ]').forEach(e => {
-    e.classList.toggle('active', e.dataset.occ === 'todos');
-  });
-  document.querySelectorAll('[data-tag]').forEach(e => {
-    e.classList.toggle('active', e.dataset.tag === 'todos');
-  });
-  renderCatSidebar();
-  renderCatGrid();
-  renderMarcasFilter();
+  areaActiva = 'todos';
+  kitActivo = false;
+  minRango = 'todos';
+  sincronizarControles();
   filtrar();
   syncUrl('/');
+}
+
+// Deja los botones del lateral y de la portada marcados según los filtros elegidos.
+function sincronizarControles() {
+  document.querySelectorAll('[data-dest]').forEach(e => {
+    e.classList.toggle('active', e.dataset.dest === destActivo);
+  });
+  document.querySelectorAll('[data-occ]').forEach(e => {
+    e.classList.toggle('active', e.dataset.occ === occActiva);
+  });
+  document.querySelectorAll('[data-tag]').forEach(e => {
+    e.classList.toggle('active', e.dataset.tag === tagActivo);
+  });
+  document.querySelectorAll('[data-min]').forEach(e => {
+    e.classList.toggle('active', e.dataset.min === String(minRango));
+  });
+  document.querySelectorAll('.area-card').forEach(e => {
+    const a = e.dataset.area;
+    e.classList.toggle('active', a === 'kits' ? kitActivo : a === areaActiva);
+  });
+  renderCatSidebar();
+  if (typeof renderNavMobileCats === 'function') renderNavMobileCats();
+  renderCatGrid();
+  renderMarcasFilter();
+}
+
+function irAlCatalogo() {
+  document.getElementById('catalogo').scrollIntoView({ behavior: 'smooth' });
+}
+
+function setAreaFromGrid(id) {
+  areaActiva = (areaActiva === id) ? 'todos' : id;
+  sincronizarControles();
+  filtrar();
+  irAlCatalogo();
+}
+
+function toggleKit(desdePortada) {
+  kitActivo = !kitActivo;
+  sincronizarControles();
+  filtrar();
+  if (desdePortada) irAlCatalogo();
+}
+
+function setMin(valor) {
+  minRango = (valor !== 'todos' && minRango === valor) ? 'todos' : valor;
+  sincronizarControles();
+  filtrar();
+}
+
+// Entrada "Compras": lleva al buscador y explica cómo buscar por código.
+function areaCompras() {
+  irAlCatalogo();
+  const input = document.getElementById('search-input');
+  const hint = document.getElementById('search-hint');
+  if (hint && input && !input.value.trim()) {
+    hint.textContent = 'Escribí el código del producto (por ejemplo, PP-850) o elegí el pedido mínimo en los filtros.';
+    hint.style.color = 'var(--texto-suave)';
+    hint.style.display = 'block';
+  }
+  if (input && window.innerWidth > 768) setTimeout(() => input.focus({ preventScroll: true }), 450);
+}
+
+// La dirección que corresponde a los filtros que quedan (categoría, ocasión o eco).
+function urlSegunFiltros() {
+  if (catActiva !== 'todos' && CAT_LANDING_SLUGS[catActiva]) return '/categoria/' + CAT_LANDING_SLUGS[catActiva];
+  if (occActiva !== 'todos' && OCC_LANDING_SLUGS[occActiva]) return '/ocasion/' + OCC_LANDING_SLUGS[occActiva];
+  if (ecoActivo) return '/sustentable';
+  return '/';
+}
+
+// Chips arriba del listado: cada filtro aplicado se ve y se quita con su ✕.
+function renderChipsFiltros(q) {
+  const el = document.getElementById('filtros-activos');
+  if (!el) return;
+  const chips = [];
+  const texto = (q || '').trim();
+  if (texto) chips.push(['busqueda', `Búsqueda: "${texto}"`]);
+  if (catActiva !== 'todos') {
+    const c = CATEGORIAS.find(x => x.id === catActiva);
+    chips.push(['cat', c ? c.nombre : catActiva]);
+  }
+  if (subcatActiva !== 'todos') chips.push(['subcat', subcatActiva]);
+  if (areaActiva !== 'todos' && AREAS[areaActiva]) chips.push(['area', 'Área: ' + AREAS[areaActiva].nombre]);
+  if (marcaActiva !== 'todos') chips.push(['marca', 'Marca: ' + (MARCAS[marcaActiva] ? MARCAS[marcaActiva].nombre : marcaActiva)]);
+  if (occActiva !== 'todos') chips.push(['occ', 'Ocasión: ' + (OCC_LABEL[occActiva] || occActiva)]);
+  if (destActivo !== 'todos') chips.push(['dest', 'Para: ' + (DEST_LABEL[destActivo] || destActivo)]);
+  if (minRango !== 'todos') chips.push(['min', `Pedido mínimo hasta ${minRango} u.`]);
+  if (ecoActivo) chips.push(['eco', 'Eco / Sustentable']);
+  if (kitActivo) chips.push(['kit', 'Kits armados']);
+  if (tagActivo !== 'todos') chips.push(['tag', tagActivo]);
+  if (!chips.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.innerHTML = chips.map(([tipo, label]) =>
+    `<span class="chip-filtro"><span>${escAttr(label)}</span><button type="button" onclick="quitarFiltro('${tipo}')" aria-label="Quitar ${escAttr(label)}">✕</button></span>`
+  ).join('') + (chips.length > 1 ? `<button type="button" class="chip-limpiar" onclick="quitarTodo()">Limpiar todo</button>` : '');
+  el.style.display = '';
+}
+
+function quitarFiltro(tipo) {
+  if (tipo === 'busqueda') {
+    const input = document.getElementById('search-input');
+    if (input) input.value = '';
+  }
+  else if (tipo === 'cat') { catActiva = 'todos'; subcatActiva = 'todos'; }
+  else if (tipo === 'subcat') subcatActiva = 'todos';
+  else if (tipo === 'area') areaActiva = 'todos';
+  else if (tipo === 'marca') marcaActiva = 'todos';
+  else if (tipo === 'occ') occActiva = 'todos';
+  else if (tipo === 'dest') destActivo = 'todos';
+  else if (tipo === 'min') minRango = 'todos';
+  else if (tipo === 'eco') ecoActivo = false;
+  else if (tipo === 'kit') kitActivo = false;
+  else if (tipo === 'tag') tagActivo = 'todos';
+  sincronizarControles();
+  filtrar();
+  if (['cat', 'subcat', 'occ', 'eco'].includes(tipo)) syncUrl(urlSegunFiltros());
+}
+
+function quitarTodo() {
+  const input = document.getElementById('search-input');
+  if (input) input.value = '';
+  limpiarFiltros();
 }
 
 window.addEventListener('popstate', () => {
