@@ -818,6 +818,8 @@
     body.filtros-abiertos { overflow: hidden; }
     body.filtros-abiertos .sidebar {
       display: block; position: fixed; inset: 0; z-index: 1200; max-height: none;
+      align-self: stretch; justify-self: stretch; height: 100vh; height: 100dvh;
+      overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
       background: var(--blanco); overflow-y: auto; padding: 0 1.25rem 6rem;
     }
     body.filtros-abiertos .sidebar-movil-head {
