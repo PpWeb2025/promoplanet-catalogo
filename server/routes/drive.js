@@ -42,9 +42,24 @@ const IMG_CACHE_MAX = 1500;
 // vaciar todo hacía que las visitas siguientes bajaran todas las fotos de Drive de nuevo.
 const IMG_CACHE_PURGA = 0.2;
 
-function cachePathFor(fileId, w, ext) {
+function cachePathFor(fileId, w, ext, recorte = false) {
   const safe = String(fileId).replace(/[^A-Za-z0-9_-]/g, '');
-  return path.join(IMG_CACHE_DIR, `${safe}_w${w}.${ext}`);
+  return path.join(IMG_CACHE_DIR, `${safe}_w${w}${recorte ? '_r' : ''}.${ext}`);
+}
+
+// Recorta los márgenes blancos o transparentes de un logo (?recorte=1, lo usa la franja de marcas),
+// para que todos se vean del mismo tamaño aunque el archivo original tenga mucho borde.
+// Si alguna esquina no es blanca (un recuadro de color que es parte del logo), no se toca.
+async function recortarBordes(buffer) {
+  const { data, info: dim } = await sharp(buffer).flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true });
+  const px = (x, y) => { const i = (y * dim.width + x) * dim.channels; return [data[i], data[i + 1], data[i + 2]]; };
+  const esquinas = [px(0, 0), px(dim.width - 1, 0), px(0, dim.height - 1), px(dim.width - 1, dim.height - 1)];
+  if (!esquinas.every(c => c.every(v => v >= 235))) return buffer;
+  const { info } = await sharp(data, { raw: dim }).trim({ background: '#ffffff', threshold: 20 }).toBuffer({ resolveWithObject: true });
+  if (info.width >= dim.width && info.height >= dim.height) return buffer;
+  return sharp(buffer)
+    .extract({ left: -info.trimOffsetLeft, top: -info.trimOffsetTop, width: info.width, height: info.height })
+    .png().toBuffer();
 }
 
 function purgarCacheVieja() {
@@ -450,6 +465,7 @@ router.get('/imagen/:fileId', async (req, res) => {
   const wPedido = parseInt(req.query.w, 10);
   const w = ALLOWED_WIDTHS.has(wPedido) ? wPedido : ANCHO_POR_DEFECTO;
   const resize = true;
+  const recorte = req.query.recorte === '1';
 
   const fmt = req.query.fmt;
   const useWebp = fmt !== 'jpg' && fmt !== 'jpeg';
@@ -459,7 +475,7 @@ router.get('/imagen/:fileId', async (req, res) => {
   // 1) Si la miniatura ya está en la cache de disco, servirla directo:
   //    cero llamadas a Drive, cero sharp, memoria mínima.
   if (resize) {
-    const cached = cachePathFor(fileId, w, ext);
+    const cached = cachePathFor(fileId, w, ext, recorte);
     if (fs.existsSync(cached)) {
       res.setHeader('Content-Type', contentTypeOut);
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -528,13 +544,14 @@ router.get('/imagen/:fileId', async (req, res) => {
       if (estado.cancelado || res.destroyed) return;
 
       try {
-        const pipe = sharp(buffer).resize({ width: w, withoutEnlargement: true });
+        const base = recorte ? await recortarBordes(buffer).catch(() => buffer) : buffer;
+        const pipe = sharp(base).resize({ width: w, withoutEnlargement: true });
         const output = useWebp
           ? await pipe.webp({ quality: 78 }).toBuffer()
           : await pipe.flatten({ background: '#ffffff' }).jpeg({ quality: 80 }).toBuffer();
 
         // La miniatura se guarda aunque el visitante se haya ido: la próxima visita ya la tiene.
-        guardarEnCache(cachePathFor(fileId, w, ext), output);
+        guardarEnCache(cachePathFor(fileId, w, ext, recorte), output);
 
         if (res.destroyed) return;
         res.setHeader('Content-Type', contentTypeOut);
