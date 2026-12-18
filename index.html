@@ -419,6 +419,31 @@
   /* GRID PRODUCTOS */
   .products-header { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 1.25rem; }
   .products-count { font-size: 0.85rem; color: var(--texto-suave); }
+  .products-header { justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+  .products-header-izq { display: flex; align-items: center; gap: 0.75rem; }
+  .btn-filtros {
+    display: none; align-items: center; gap: 6px; min-height: 38px;
+    padding: 0.4rem 0.9rem; border: 1.5px solid var(--gris-borde); border-radius: 8px;
+    background: var(--blanco); color: var(--azul); cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 500;
+  }
+  .btn-filtros svg { width: 15px; height: 15px; }
+  .filtros-n { background: var(--celeste); color: #fff; border-radius: 999px; font-size: 0.72rem; padding: 0 0.45rem; line-height: 1.5; }
+  .sidebar-movil-head, .sidebar-movil-pie { display: none; }
+  .sidebar-cerrar { border: none; background: var(--gris); width: 38px; height: 38px; border-radius: 50%; font-size: 1rem; cursor: pointer; color: var(--azul); }
+  .btn-ver-resultados { width: 100%; padding: 0.85rem; border: none; border-radius: 10px; background: var(--azul); color: #fff; font-family: 'DM Sans', sans-serif; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .marcas-mas { background: none; border: none; cursor: pointer; color: var(--celeste); font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500; padding: 0.4rem 0.75rem; }
+  .marcas-mas:hover { color: var(--azul); }
+  .marcas-home { margin-top: 2.75rem; }
+  .marcas-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 0.75rem; }
+  .marca-tile {
+    display: flex; align-items: center; justify-content: center; height: 74px; padding: 0.6rem;
+    background: var(--blanco); border: 1.5px solid var(--gris-borde); border-radius: var(--radio);
+    cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; font-family: 'DM Sans', sans-serif;
+    font-size: 0.85rem; color: var(--azul); font-weight: 600;
+  }
+  .marca-tile:hover, .marca-tile:focus-visible { border-color: var(--celeste); box-shadow: var(--sombra); }
+  .marca-tile img { max-width: 100%; max-height: 44px; object-fit: contain; }
   .view-toggle { display: flex; gap: 4px; }
   .view-btn { width: 30px; height: 30px; border: 1.5px solid var(--gris-borde); border-radius: 6px; background: var(--blanco); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
   .view-btn.active { border-color: var(--celeste); background: var(--celeste-light); }
@@ -789,6 +814,26 @@
   @media (max-width: 768px) {
     .main { grid-template-columns: 1fr; }
     .sidebar { position: static; display: none; }
+    .btn-filtros { display: inline-flex; }
+    body.filtros-abiertos { overflow: hidden; }
+    body.filtros-abiertos .sidebar {
+      display: block; position: fixed; inset: 0; z-index: 1200; max-height: none;
+      background: var(--blanco); overflow-y: auto; padding: 0 1.25rem 6rem;
+    }
+    body.filtros-abiertos .sidebar-movil-head {
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 1; background: var(--blanco);
+      padding: 0.9rem 0; margin-bottom: 0.75rem; border-bottom: 1px solid var(--gris-borde);
+      font-size: 1.05rem; color: var(--azul);
+    }
+    body.filtros-abiertos .sidebar-movil-pie {
+      display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1201;
+      padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+      background: var(--blanco); border-top: 1px solid var(--gris-borde);
+    }
+    body.filtros-abiertos .cat-item { padding: 0.6rem 0.75rem; font-size: 0.95rem; }
+    .marcas-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.5rem; }
+    .marca-tile { flex: 0 0 120px; scroll-snap-align: start; }
     .form-row { grid-template-columns: 1fr; }
     .footer-inner { grid-template-columns: 1fr; gap: 2rem; }
     .nav-links { display: none; }
@@ -1249,6 +1294,15 @@
       </div>
     </div>
     <div class="cats-grid" id="cats-grid"></div>
+    <div class="marcas-home" id="marcas-home" style="display:none">
+      <div class="cats-header">
+        <div class="cats-header-text">
+          <h2 class="section-title">Marcas que trabajamos</h2>
+          <p class="section-sub">Elegí una marca para ver todos sus productos.</p>
+        </div>
+      </div>
+      <div class="marcas-strip" id="marcas-strip"></div>
+    </div>
   </div>
 </section>
 
@@ -1266,13 +1320,21 @@
 <!-- MAIN CONTENT -->
 <div class="main" id="catalogo">
   <!-- SIDEBAR -->
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar-filtros" aria-label="Filtros">
+    <div class="sidebar-movil-head">
+      <strong>Filtros</strong>
+      <button type="button" class="sidebar-cerrar" onclick="cerrarFiltros()" aria-label="Cerrar filtros">✕</button>
+    </div>
     <div id="clear-filters-bar" style="display:none">
       <button class="clear-filters-btn" onclick="limpiarFiltros()">✕ Limpiar filtros</button>
     </div>
     <div class="sidebar-section">
       <div class="sidebar-title">Categoría</div>
       <div id="cat-list"></div>
+    </div>
+    <div class="sidebar-section" id="marcas-filter-section" style="display:none">
+      <div class="sidebar-title">Marca</div>
+      <div id="marcas-filter-list"></div>
     </div>
     <div class="sidebar-section">
       <div class="sidebar-title">Ocasión</div>
@@ -1310,16 +1372,21 @@
         <span class="cat-dot" style="background:#f59e0b"></span> ⭐ Directivo
       </button>
     </div>
-    <div class="sidebar-section" id="marcas-filter-section" style="display:none">
-      <div class="sidebar-title">Marca</div>
-      <div id="marcas-filter-list"></div>
+    <div class="sidebar-movil-pie">
+      <button type="button" class="btn-ver-resultados" id="btn-ver-resultados" onclick="cerrarFiltros(true)">Ver productos</button>
     </div>
   </aside>
 
   <!-- PRODUCT GRID -->
   <main>
     <div class="products-header">
-
+      <div class="products-header-izq">
+        <button type="button" class="btn-filtros" id="btn-filtros" onclick="abrirFiltros()" aria-controls="sidebar-filtros">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M4 8h8M6.5 12h3"/></svg>
+          Filtros <span class="filtros-n" id="filtros-n" style="display:none"></span>
+        </button>
+        <span class="products-count" id="prod-count"></span>
+      </div>
       <div style="display:flex;align-items:center;gap:0.75rem">
         <select id="sort-select" onchange="sortActivo=this.value;filtrar()" style="padding:0.35rem 0.65rem;border:1.5px solid var(--gris-borde);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:0.82rem;background:var(--blanco);color:var(--texto);cursor:pointer">
           <option value="nuevo">Más nuevos</option>
@@ -2050,6 +2117,7 @@ function buscarProductos(productos, query) {
         Array.isArray(prod.badges)  ? prod.badges.join(' ')  : (prod.badges  || ''),
         Array.isArray(prod.tecnicas)? prod.tecnicas.join(' '): (prod.tecnicas|| ''),
         prod.codigo,
+        (prod.marca_id && MARCAS[prod.marca_id]) ? MARCAS[prod.marca_id].nombre : '',
       ].join(' '));
       const palabrasTexto = textoCompleto.split(' ').filter(p => p.length > 0);
       const nombreNorm = normalizar(prod.nombre);
@@ -2120,6 +2188,7 @@ function filtrar() {
 
   renderProductos(visible);
   actualizarClearFilters();
+  actualizarBotonResultados(visible.length);
 }
 
 // ============================================================
@@ -2572,28 +2641,72 @@ document.querySelectorAll('.modal-overlay').forEach(m => {
 // ============================================================
 // MARCAS FILTER
 // ============================================================
+const MARCAS_VISIBLES = 8;
+let _marcasExpandido = false;
+
+// Marcas que tienen al menos un producto publicado, en orden alfabético.
+function idsMarcasConProductos() {
+  const conMarca = PRODUCTOS.filter(p => p.marca_id && MARCAS[p.marca_id]);
+  return [...new Set(conMarca.map(p => p.marca_id))]
+    .sort((a, b) => MARCAS[a].nombre.localeCompare(MARCAS[b].nombre, 'es', { sensitivity: 'base' }));
+}
+
 function renderMarcasFilter() {
   const section = document.getElementById('marcas-filter-section');
   const list = document.getElementById('marcas-filter-list');
   if (!section || !list) return;
-  const conMarca = PRODUCTOS.filter(p => p.marca_id && MARCAS[p.marca_id]);
-  const ids = [...new Set(conMarca.map(p => p.marca_id))]
-    .sort((a, b) => MARCAS[a].nombre.localeCompare(MARCAS[b].nombre, 'es', { sensitivity: 'base' }));
+  const ids = idsMarcasConProductos();
   if (!ids.length) { section.style.display = 'none'; return; }
   section.style.display = '';
+  // Si la marca elegida quedó fuera de las primeras, se muestra la lista completa.
+  const idxActiva = ids.indexOf(marcaActiva);
+  const verTodas = _marcasExpandido || ids.length <= MARCAS_VISIBLES + 2 || idxActiva >= MARCAS_VISIBLES;
+  const visibles = verTodas ? ids : ids.slice(0, MARCAS_VISIBLES);
   let html = `<button class="cat-item ${marcaActiva === 'todos' ? 'active' : ''}" onclick="setMarca('todos')">
     <span class="cat-dot" style="background:var(--celeste)"></span> Todas
   </button>`;
-  ids.forEach(id => {
+  visibles.forEach(id => {
     const m = MARCAS[id];
-    html += `<button class="cat-item ${marcaActiva === id ? 'active' : ''}" onclick="setMarca(${id})" style="display:flex;align-items:center;gap:7px">
+    html += `<button class="cat-item ${marcaActiva === id ? 'active' : ''}" onclick="setMarca(${Number(id)})" style="display:flex;align-items:center;gap:7px">
       ${m.logo_url
-        ? `<img src="${logoSrc(m.logo_url)}" alt="${escAttr(m.nombre)}" style="width:18px;height:18px;object-fit:contain;border-radius:3px;background:#fff;flex-shrink:0">`
+        ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="" loading="lazy" style="width:18px;height:18px;object-fit:contain;border-radius:3px;background:#fff;flex-shrink:0">`
         : `<span class="cat-dot" style="background:#94a3b8"></span>`}
-      ${m.nombre}
+      ${escAttr(m.nombre)}
     </button>`;
   });
+  if (!verTodas) {
+    html += `<button type="button" class="marcas-mas" onclick="verTodasLasMarcas()">Ver todas las marcas (${ids.length})</button>`;
+  }
   list.innerHTML = html;
+}
+
+function verTodasLasMarcas() {
+  _marcasExpandido = true;
+  renderMarcasFilter();
+}
+
+// Franja "Marcas que trabajamos" de la portada.
+function renderMarcasStrip() {
+  const wrap = document.getElementById('marcas-home');
+  const strip = document.getElementById('marcas-strip');
+  if (!wrap || !strip) return;
+  const ids = idsMarcasConProductos();
+  if (!ids.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  strip.innerHTML = ids.map(id => {
+    const m = MARCAS[id];
+    const nombre = escAttr(m.nombre);
+    return `<button type="button" class="marca-tile" onclick="elegirMarcaPortada(${Number(id)})" title="Ver productos ${nombre}" aria-label="Ver productos ${nombre}">
+      ${m.logo_url ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="${nombre}" loading="lazy">` : nombre}
+    </button>`;
+  }).join('');
+}
+
+function elegirMarcaPortada(id) {
+  marcaActiva = id;
+  renderMarcasFilter();
+  filtrar();
+  document.getElementById('catalogo').scrollIntoView({ behavior: 'smooth' });
 }
 
 function setMarca(id) {
@@ -2608,10 +2721,55 @@ function hayFiltrosActivos() {
          tagActivo !== 'todos' || ecoActivo || marcaActiva !== 'todos';
 }
 
+function contarFiltrosActivos() {
+  return [catActiva !== 'todos', subcatActiva !== 'todos', destActivo !== 'todos',
+          occActiva !== 'todos', tagActivo !== 'todos', ecoActivo, marcaActiva !== 'todos']
+    .filter(Boolean).length;
+}
+
 function actualizarClearFilters() {
   const el = document.getElementById('clear-filters-bar');
   if (el) el.style.display = hayFiltrosActivos() ? '' : 'none';
+  const n = contarFiltrosActivos();
+  const badge = document.getElementById('filtros-n');
+  if (badge) {
+    badge.textContent = n;
+    badge.style.display = n ? '' : 'none';
+  }
 }
+
+// Panel de filtros en pantallas chicas: la barra lateral se abre a pantalla completa.
+let _filtrosFoco = null;
+function abrirFiltros() {
+  _filtrosFoco = document.activeElement;
+  document.body.classList.add('filtros-abiertos');
+  const cerrar = document.querySelector('#sidebar-filtros .sidebar-cerrar');
+  if (cerrar) cerrar.focus();
+}
+
+function cerrarFiltros(irAlListado) {
+  if (!document.body.classList.contains('filtros-abiertos')) return;
+  document.body.classList.remove('filtros-abiertos');
+  if (irAlListado) document.getElementById('catalogo').scrollIntoView({ behavior: 'smooth' });
+  else if (_filtrosFoco && _filtrosFoco.focus) _filtrosFoco.focus();
+}
+
+function actualizarBotonResultados(cantidad) {
+  const btn = document.getElementById('btn-ver-resultados');
+  if (!btn) return;
+  btn.textContent = cantidad === 0
+    ? 'Sin productos con estos filtros'
+    : `Ver ${cantidad} producto${cantidad !== 1 ? 's' : ''}`;
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('filtros-abiertos')) cerrarFiltros();
+});
+
+// Si la pantalla pasa a ser ancha con el panel abierto, se cierra.
+window.addEventListener('resize', () => {
+  if (window.innerWidth > 768) document.body.classList.remove('filtros-abiertos');
+});
 
 function limpiarFiltros() {
   catActiva = 'todos';
@@ -2682,6 +2840,7 @@ async function init() {
   renderCatGrid();
   renderSubcatSidebar();
   renderMarcasFilter();
+  renderMarcasStrip();
   filtrar();
   const mProd = window.location.pathname.match(/^\/producto\/(.+)$/);
   if (mProd) {
