@@ -1471,6 +1471,35 @@ function eliminarFotoExistente(btn) {
   }
 }
 
+// Completa el precio guía (USD) que calculó el servidor con las reglas de cada proveedor
+// y muestra la cuenta, así se puede comprobar de un vistazo.
+function aplicarPrecioGuiaIA(data, inputId, hintId, calcular, soloSiVacio) {
+  const pg = data?.precio_guia;
+  const input = document.getElementById(inputId);
+  if (!pg?.usd || !input) return;
+  const hint = document.getElementById(hintId);
+  const actual = input.value.trim();
+  if (soloSiVacio && actual && Number(actual) !== pg.usd) {
+    if (hint) {
+      hint.textContent = `✨ La IA sugiere USD ${pg.usd} (${pg.detalle}). No cambié el precio cargado.`;
+      hint.style.display = 'block';
+    }
+    return;
+  }
+  input.value = pg.usd;
+  calcular(String(pg.usd));
+  if (hint) {
+    hint.textContent = `${hint.textContent ? hint.textContent + ' · ' : ''}Precio guía: ${pg.detalle}`;
+    hint.style.display = 'block';
+  }
+}
+
+// Avisos del análisis (por ejemplo, colores o precio que no se pudieron leer).
+function mostrarAvisosIA(data) {
+  const avisos = Array.isArray(data?.avisos) ? data.avisos.filter(Boolean) : [];
+  if (avisos.length) showToast(avisos.join(' '), 'warning');
+}
+
 async function leerRespuestaIA(r) {
   if (r.status === 401) return { error: 'La sesión del panel venció. Recargá la página, ingresá de nuevo y repetí el análisis.' };
   try {
@@ -2466,8 +2495,9 @@ async function analizarConIA(btn) {
 
     // URL tiene prioridad para el nombre (más preciso que la imagen sola)
     const nombre = dataURL?.nombre || dataFotos?.nombre || '';
-    // Categoría y subcategoría salen de la misma respuesta (fotos primero, después link o texto)
-    const origenCat = dataFotos?.categoria ? dataFotos : (dataURL?.categoria ? dataURL : null);
+    // Categoría y subcategoría salen de la misma respuesta: primero la del link o texto del
+    // proveedor, que dice qué es el producto; las fotos solas pueden confundir el tipo.
+    const origenCat = dataURL?.categoria ? dataURL : (dataFotos?.categoria ? dataFotos : null);
     const categoria = origenCat?.categoria || '';
     const subcategoria = origenCat?.subcategoria || '';
 
@@ -2476,11 +2506,9 @@ async function analizarConIA(btn) {
     document.getElementById('agregar-f-categoria').value = categoria;
     actualizarSubcatsAgregar(categoria, subcategoria);
     avisarSinCategoria('agregar-f-categoria');
+    // El servidor ya deja una oración por línea; acá solo se sacan líneas en blanco.
     if (dataURL?.descripcion) {
-      const descFormateada = dataURL.descripcion
-        .replace(/([.!?])\s+/g, '$1\n')
-        .trim();
-      document.getElementById('agregar-f-descripcion').value = descFormateada;
+      document.getElementById('agregar-f-descripcion').value = dataURL.descripcion.replace(/\n{2,}/g, '\n').trim();
     }
     if (dataURL?.material)    document.getElementById('agregar-f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('agregar-f-medidas').value     = dataURL.medidas;
@@ -2489,6 +2517,8 @@ async function analizarConIA(btn) {
     if (dataURL?.marca_id && !document.getElementById('agregar-f-marca').value) document.getElementById('agregar-f-marca').value = dataURL.marca_id;
     if (!dataURL?.colores && dataFotos?.colores) document.getElementById('agregar-f-colores').value = dataFotos.colores;
     aplicarProveedorDetectado('agregar-f-proveedor', 'agregar-f-proveedor-otro', urlProveedor);
+    aplicarPrecioGuiaIA(dataURL, 'agregar-f-precio-proveedor', 'agregar-precio-hint', autoCalcularRangoMinimo, false);
+    mostrarAvisosIA(dataURL);
 
     // Pre-seleccionar chips con datos de la IA
     const _iaChips = {
@@ -2994,6 +3024,7 @@ function cargarEnFormulario() {
   document.getElementById('f-rango').value = _iaData.rango || '';
   document.getElementById('f-referencia-proveedor').value = _iaData.referencia_proveedor || '';
   if (_iaData._url) aplicarProveedorDetectado('f-proveedor', 'f-proveedor-otro', _iaData._url);
+  aplicarPrecioGuiaIA(_iaData, 'f-precio-proveedor', 'modal-precio-hint', autoCalcularRangoMinimoModal, false);
 
   if (_iaData.marca_id) document.getElementById('f-marca').value = _iaData.marca_id;
   [['tecnicas-group','tecnicas'],['badges-group','badges'],['dest-group','destinatarios'],['occ-group','ocasiones']].forEach(([gid, field]) => {
@@ -3104,15 +3135,15 @@ async function analizarConIAEdicion(btn) {
     const dataFotos = fotosOk ? _rawFotos : null;
     const dataURL   = urlOk   ? _rawURL   : null;
 
-    // Prioridad: URL tiene más contexto de texto; fotos para categoría/subcategoría visual
+    // Prioridad: el link o texto del proveedor dice qué es el producto; las fotos, solo si falta
     const nombre    = dataURL?.nombre    || dataFotos?.nombre    || '';
-    const origenCat = dataFotos?.categoria ? dataFotos : (dataURL?.categoria ? dataURL : null);
+    const origenCat = dataURL?.categoria ? dataURL : (dataFotos?.categoria ? dataFotos : null);
     const categoria = origenCat?.categoria || '';
     const subcategoria = origenCat?.subcategoria || '';
 
     if (nombre)    document.getElementById('f-nombre').value    = nombre;
     if (nombre)    document.getElementById('f-nombre-hint').style.display = '';
-    if (dataURL?.descripcion) document.getElementById('f-descripcion').value = dataURL.descripcion;
+    if (dataURL?.descripcion) document.getElementById('f-descripcion').value = dataURL.descripcion.replace(/\n{2,}/g, '\n').trim();
     if (dataURL?.material)    document.getElementById('f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('f-medidas').value     = dataURL.medidas;
     if (dataURL?.colores)     document.getElementById('f-colores').value     = dataURL.colores;
@@ -3123,6 +3154,9 @@ async function analizarConIAEdicion(btn) {
     if (!dataURL?.colores && dataFotos?.colores && !document.getElementById('f-colores').value.trim()) document.getElementById('f-colores').value = dataFotos.colores;
     aplicarProveedorDetectado('f-proveedor', 'f-proveedor-otro', urlProveedor);
     if (dataURL?.rango)       document.getElementById('f-rango').value       = dataURL.rango;
+    // En una ficha ya cargada no se pisa el precio: si es otro, solo se muestra la sugerencia.
+    aplicarPrecioGuiaIA(dataURL, 'f-precio-proveedor', 'modal-precio-hint', autoCalcularRangoMinimoModal, true);
+    mostrarAvisosIA(dataURL);
     if (categoria) {
       document.getElementById('f-categoria').value = categoria;
       actualizarSubcats(categoria);

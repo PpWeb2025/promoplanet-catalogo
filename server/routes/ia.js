@@ -28,10 +28,18 @@ async function leerZecat(url, fetch, signal) {
   const m = url.match(/zecat\.com\/detalle-producto\/(\d+)/i);
   if (!m) return null;
   const res = await fetch(`https://api.zecat.com/V1/generic_product/${m[1]}?on_demand=false`, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PromoPlanetBot/1.0)', Accept: 'application/json' },
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (compatible; PromoPlanetBot/1.0)',
+      Accept: 'application/json',
+      Origin: 'https://www.zecat.com',
+      Referer: 'https://www.zecat.com/',
+    },
     signal,
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    console.warn(`Zecat API respondió ${res.status} para el producto ${m[1]}`);
+    return null;
+  }
   const g = (await res.json())?.generic_product;
   if (!g?.name) return null;
   const variantes = Array.isArray(g.products) ? g.products : [];
@@ -39,6 +47,9 @@ async function leerZecat(url, fetch, signal) {
     .filter(i => /^color$/i.test(String(p[`attribute_description_${i}`] || '').trim()))
     .map(i => String(p[`element_description_${i}`] || '').trim())
   ).filter(Boolean))];
+  // Precio más alto informado (el de menos unidades), por si la API trae escalas por cantidad.
+  const precios = [g.price, ...variantes.map(p => p?.price)].map(Number).filter(v => v > 0);
+  const precioMax = precios.length ? Math.max(...precios) : 0;
   const d = g.dimensions || {};
   const medidas = [d.length, d.width, d.height].every(v => Number(v) > 0)
     ? `largo ${d.length} cm, ancho ${d.width} cm, alto ${d.height} cm` : '';
@@ -49,7 +60,7 @@ async function leerZecat(url, fetch, signal) {
     d.packagingType ? `Presentación: ${d.packagingType}` : '',
     Array.isArray(g.subattributes) && g.subattributes.length
       ? `Características del proveedor (pueden incluir la marca): ${g.subattributes.map(s => s?.name).filter(Boolean).join(', ')}` : '',
-    Number(g.price) > 0 ? `Precio unitario de referencia del proveedor: $ ${g.price} (pesos argentinos, sin impuestos)` : '',
+    precioMax > 0 ? `Precio unitario de referencia del proveedor: $ ${precioMax} (pesos argentinos, sin impuestos)` : '',
     colores.length ? `Colores disponibles (variantes del proveedor): ${colores.join(', ')}` : '',
     'Zecat no informa un código de artículo visible: el código del proveedor queda vacío.',
   ].filter(Boolean).join('\n');
@@ -365,13 +376,18 @@ async function generarConGroq(params) {
   throw ultimoError;
 }
 
+// El modelo de fotos del plan gratis admite 1.000 tokens de respuesta por minuto: sin tope,
+// Groq reserva 2.048 y rechaza el pedido. La respuesta de fotos es un JSON corto.
+const GROQ_MAX_RESPUESTA_FOTOS = 700;
+
 async function pedirAGroq(params, modelo) {
-  const { contenido } = armarMensajeGroq(params.contents);
+  const { contenido, fotos } = armarMensajeGroq(params.contents);
   const cuerpo = {
     model: modelo,
     messages: [{ role: 'user', content: contenido }],
-    temperature: 0.4,
+    temperature: 0.3,
   };
+  if (fotos) cuerpo.max_completion_tokens = GROQ_MAX_RESPUESTA_FOTOS;
   if (params.config?.responseMimeType === 'application/json') cuerpo.response_format = { type: 'json_object' };
   if (/gpt-oss/i.test(modelo)) cuerpo.reasoning_effort = 'low';
 
@@ -559,6 +575,191 @@ Respondé con un JSON con "categoria" (solo el ID) y "subcategoria" (nombre exac
   datos.subcategoria = subcategoria;
 }
 
+// ── Texto del proveedor ───────────────────────────────────────────────────────
+// Lo que Gilda pega con Ctrl+A trae menús, productos relacionados (con sus precios) y el pie
+// de la tienda. Se corta en "Productos relacionados" y parecidos, y se sacan líneas repetidas,
+// así la IA no toma precios o colores de otros productos y el pedido entra en el límite de Groq.
+const CORTE_RELACIONADOS = /^\s*(productos relacionados|productos similares|art[ií]culos relacionados|tambi[eé]n te (puede|podr[ií]a)n? interesar|te (puede|podr[ií]a) interesar|otros productos|m[aá]s productos|productos de [^\n]{2,40}|quienes vieron este producto[^\n]*|clientes que vieron[^\n]*|recomendados[^\n]*|[uú]ltimos productos vistos|productos vistos recientemente)\s*$/im;
+const LIMITE_TEXTO_PEGADO = 9000;
+
+function limpiarTextoPegado(texto) {
+  let t = String(texto || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ');
+  const corte = t.search(CORTE_RELACIONADOS);
+  if (corte > 200) t = t.slice(0, corte);
+  const vistas = new Set();
+  const lineas = [];
+  for (const linea of t.split('\n')) {
+    const l = linea.trim();
+    if (!l) continue;
+    const clave = l.toLowerCase();
+    // Las líneas cortas repetidas son menús y botones; las largas se dejan una sola vez.
+    if (vistas.has(clave)) continue;
+    vistas.add(clave);
+    lineas.push(l);
+  }
+  return lineas.join('\n').slice(0, LIMITE_TEXTO_PEGADO);
+}
+
+// Cuando Gilda pega el texto, de la página leída por el servidor alcanza con los datos que
+// el texto pegado no trae: la ficha de Zecat (variantes y colores), datos estructurados,
+// textos de las muestras de color y nombres de archivo de las fotos.
+function datosClaveDePagina(textoPagina) {
+  if (!textoPagina) return '';
+  if (textoPagina.includes('catálogo de Zecat')) return textoPagina;
+  const marcas = ['Datos estructurados de la página:', 'Textos de imágenes y opciones de la página', MARCA_ARCHIVOS];
+  const desde = marcas.map(m => textoPagina.indexOf(m)).filter(i => i >= 0);
+  return desde.length ? textoPagina.slice(Math.min(...desde)).slice(0, 3000) : '';
+}
+
+// ── Proveedores y precio guía ─────────────────────────────────────────────────
+// El precio guía (campo en USD) es una referencia de costo para PromoPlanet, el cliente no lo ve.
+// Reglas de Gilda: pesos ÷ 1.500; con el descuento que le corresponde; siempre redondeado hacia arriba.
+const DOLAR_GUIA = Number(process.env.DOLAR_GUIA) || 1500;
+const PROVEEDORES_PRECIO = [
+  { id: 'zecat',    nombre: 'Zecat',    host: /zecat\.com/i,                      texto: /\bzecat\b/i },
+  { id: 'maya',     nombre: 'Maya',     host: /mayapublicidad|industriasmaya/i,   texto: /maya publicidad|industrias maya/i, descuento: 30 },
+  { id: 'stocksur', nombre: 'Stocksur', host: /stocksur/i,                        texto: /\bstocksur\b/i,                    descuento: 28 },
+];
+
+function detectarProveedor(url, texto) {
+  let host = '';
+  try { host = new URL(url).hostname; } catch { /* sin link */ }
+  return PROVEEDORES_PRECIO.find(p => (host && p.host.test(host))) ||
+    PROVEEDORES_PRECIO.find(p => p.texto.test(String(texto || '').slice(0, 4000))) || null;
+}
+
+const soloDigitos = t => String(t ?? '').replace(/\D/g, '');
+
+// Convierte "29.063,99", "$ 29.063 99", "U$S 11,22" o "6.15" en número.
+function leerNumeroPrecio(valor) {
+  if (typeof valor === 'number') return valor;
+  let t = String(valor ?? '').replace(/[^\d.,\s]/g, ' ').trim();
+  const m = t.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:[,\s](\d{1,2}))?/);
+  if (m && /\./.test(m[1]) && m[1].split('.').every((g, i) => i === 0 || g.length === 3)) {
+    return Number(m[1].replace(/\./g, '') + (m[2] ? '.' + m[2] : ''));
+  }
+  t = t.replace(/\s+/g, '');
+  if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(/,/g, '');
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const formatoAR = (n, dec = 2) => n.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+// Calcula el precio guía en USD a partir del precio que la IA leyó del proveedor.
+// Devuelve null si el precio no aparece escrito en el material (la IA no puede inventarlo).
+function calcularPrecioGuia(precio, proveedor, fuente) {
+  if (!precio || precio.valor == null || precio.valor === '') return null;
+  const valor = leerNumeroPrecio(precio.valor);
+  if (!(valor > 0)) return null;
+  const digitosTexto = soloDigitos(precio.texto);
+  const digitosFuente = soloDigitos(fuente);
+  const entero = soloDigitos(String(Math.floor(valor)));
+  if (!digitosTexto || !digitosFuente.includes(entero)) return null;
+
+  let moneda = /usd|u\$s|us\$|d[oó]lar/i.test(`${precio.moneda} ${precio.texto}`) ? 'USD' : 'ARS';
+  if (proveedor?.id === 'zecat') moneda = 'ARS';
+  // Un precio de más de 1.000 "dólares" para un producto promocional es un precio en pesos.
+  if (moneda === 'USD' && valor > 1000) moneda = 'ARS';
+
+  const pasos = [];
+  let usd = valor;
+  if (moneda === 'ARS') {
+    usd = valor / DOLAR_GUIA;
+    pasos.push(`$ ${formatoAR(valor)} ÷ ${formatoAR(DOLAR_GUIA, 0)}`);
+  } else {
+    pasos.push(`USD ${formatoAR(valor)}`);
+  }
+  const yaConDescuento = precio.descuento_incluido === true || precio.descuento_incluido === 'true';
+  if (proveedor?.descuento && !yaConDescuento) {
+    usd = usd * (1 - proveedor.descuento / 100);
+    pasos.push(`menos ${proveedor.descuento} % de descuento de ${proveedor.nombre}`);
+  }
+  const usdRedondeado = Math.round(usd * 10000) / 10000;
+  const guia = Math.ceil(usdRedondeado);
+  const cuenta = pasos.length === 1 && moneda === 'USD'
+    ? pasos[0]
+    : `${pasos.join(', ')} = USD ${formatoAR(usdRedondeado)}`;
+  return { usd: guia, detalle: `${cuenta}, redondeado a ${guia}` };
+}
+
+// ── Colores ───────────────────────────────────────────────────────────────────
+const CORRECCIONES_COLOR = { 'azúl': 'Azul', 'azul marino': 'Azul marino', 'gris claro': 'Gris claro', 'gris oscuro': 'Gris oscuro' };
+
+function capitalizarColor(c) {
+  const limpio = c.trim().replace(/\s+/g, ' ').replace(/[.]+$/, '');
+  if (!limpio) return '';
+  return limpio.split('-').map(parte => {
+    const p = parte.trim().toLowerCase();
+    const corregido = CORRECCIONES_COLOR[p] || p.replace(/^azúl/, 'azul');
+    return corregido.charAt(0).toUpperCase() + corregido.slice(1);
+  }).join('-');
+}
+
+// Deja los colores como los quiere Gilda: nombre simple, sin repetir, orden alfabético y punto final.
+function formatearColores(valor) {
+  const lista = (Array.isArray(valor) ? valor : String(valor || '').split(/[,;\n]|\s+y\s+/))
+    .map(capitalizarColor).filter(Boolean);
+  const unicos = [];
+  const vistos = new Set();
+  for (const c of lista) {
+    const k = sinAcentos(c);
+    if (!vistos.has(k)) { vistos.add(k); unicos.push(c); }
+  }
+  unicos.sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+  return unicos.length ? `${unicos.join(', ')}.` : '';
+}
+
+// Colores que el servidor leyó directo de las variantes de Zecat (más confiables que la IA).
+function coloresDeVariantes(fuente) {
+  const m = String(fuente || '').match(/Colores disponibles \(variantes del proveedor\): ([^\n]+)/);
+  if (!m) return '';
+  // En Zecat cada variante dice "Color / Color tapa / Material": el primero es el del producto.
+  return formatearColores(m[1].split(',').map(v => v.split('/')[0]));
+}
+
+// ── Descripción ───────────────────────────────────────────────────────────────
+// Una oración por línea, sin líneas en blanco ni marcas, con el vocabulario de Buenos Aires.
+function limpiarDescripcion(texto) {
+  let t = String(texto || '').replace(/\r/g, '').replace(/\*\*|__/g, '').replace(/[¿¡]/g, '');
+  if (!t.includes('\n')) {
+    // Corta en el punto final de una oración (antes de una mayúscula), no en "I.N.A.L." ni en "aprox. 2".
+    t = t.replace(/([a-záéíóúñ0-9)%"”]{2}[.!?])\s+(?=[A-ZÁÉÍÓÚÑ])/g, '$1\n');
+  }
+  return t.split('\n')
+    .map(l => l.trim().replace(/^[-•·*]\s+/, ''))
+    .filter(Boolean)
+    .map(l => l
+      .replace(/\b([Tt])allas\b/g, '$1alles').replace(/\b([Tt])alla\b/g, '$1alle')
+      .replace(/\b([Ee])spiralad([oa]s?)\b/g, (_, e, fin) => `${e === 'E' ? 'A' : 'a'}nillad${fin}`)
+      .replace(/\b([Dd])espachos\b/g, (_, d) => `${d === 'D' ? 'E' : 'e'}ntregas`)
+      .replace(/\b([Dd])espacho\b/g, (_, d) => `${d === 'D' ? 'E' : 'e'}ntrega`)
+      .replace(/\s*elegancia y funcionalidad/gi, ''))
+    .join('\n');
+}
+
+// ── Etiquetas (badges) ────────────────────────────────────────────────────────
+// La IA solo propone; el servidor deja cada etiqueta si los datos la respaldan.
+const MATERIAL_ECO = /bamb[uú]|corcho|\br-?pet\b|reciclad|org[aá]nic|trigo|fibra de ma[ií]z|\bpla\b|yute|papel semilla|biodegradable|compostable/i;
+const ES_TERMICO = /t[eé]rmic|doble pared|al vac[ií]o|aislante|mantiene[^.\n]{0,60}(fr[ií]|calient|temperatura)/i;
+const ES_KIT = /\b(kit|set|juego)\b/i;
+
+function validarBadges(datos, fuente) {
+  const pedidas = new Set(Array.isArray(datos.badges) ? datos.badges : []);
+  const material = String(datos.material || '');
+  const texto = `${datos.nombre || ''}\n${datos.descripcion || ''}\n${material}`;
+  const salida = [];
+  if (pedidas.has('tinta_azul') && datos.categoria === 'escritura' && /tinta[^.\n]{0,15}azul/i.test(fuente)) salida.push('tinta_azul');
+  if (pedidas.has('tinta_negra') && datos.categoria === 'escritura' && /tinta[^.\n]{0,15}negra/i.test(fuente)) salida.push('tinta_negra');
+  // Ecológico solo si el material principal lo es: una caja kraft o "reciclable" no alcanzan.
+  if (MATERIAL_ECO.test(material)) salida.push('ecofriendly');
+  if (ES_TERMICO.test(texto) && ES_TERMICO.test(fuente)) salida.push('termico');
+  if (pedidas.has('kit') && (ES_KIT.test(datos.nombre_proveedor_original || '') || ES_KIT.test(datos.nombre || ''))) salida.push('kit');
+  if (pedidas.has('ninos') && /niñ[oa]s|infantil|chic[oa]s/i.test(fuente)) salida.push('ninos');
+  datos.badges = salida;
+}
+
 router.post('/adaptar', requireAdmin, async (req, res) => {
   let { texto, url, textoManual } = req.body;
 
@@ -573,10 +774,14 @@ router.post('/adaptar', requireAdmin, async (req, res) => {
     }
   }
 
+  const pegado = limpiarTextoPegado(textoManual);
+  // Si el texto pegado ya trae la ficha, de la página solo se suman los datos que no se copian.
+  const dePagina = pegado.length >= 600 ? datosClaveDePagina(textoScraped) : textoScraped;
+
   const partes = [];
-  if (textoManual?.trim()) partes.push(`## Texto pegado por el usuario (prioritario)\n${textoManual.trim()}`);
-  if (textoScraped)        partes.push(`## Contenido de la página del proveedor\n${textoScraped}`);
-  if (texto?.trim() && !textoScraped && !textoManual) partes.push(texto.trim());
+  if (pegado)    partes.push(`## Texto pegado por el usuario (prioritario)\n${pegado}`);
+  if (dePagina)  partes.push(`## Datos leídos de la página del proveedor\n${dePagina}`);
+  if (texto?.trim() && !textoScraped && !pegado) partes.push(limpiarTextoPegado(texto));
 
   const contenidoFuente = partes.join('\n\n---\n\n');
   if (!contenidoFuente) {
@@ -589,133 +794,99 @@ router.post('/adaptar', requireAdmin, async (req, res) => {
     return res.status(400).json({ error: 'Enviá texto o URL del producto' });
   }
 
-  const fuenteLabel = [
-    textoManual?.trim() ? 'texto pegado manualmente' : null,
-    textoScraped        ? `página web: ${url}`        : null,
-    texto?.trim() && !textoScraped && !textoManual ? 'texto' : null,
-  ].filter(Boolean).join(' + ') || 'texto';
+  const proveedor = detectarProveedor(url, contenidoFuente);
+  const avisos = [];
+  if (url && /zecat\.com/i.test(url) && !textoScraped.includes('catálogo de Zecat')) {
+    avisos.push('No se pudieron leer las variantes de Zecat: revisá que estén todos los colores.');
+  }
 
   // Marcas cargadas en el catálogo: la IA solo puede elegir una de estas.
   let marcas = [];
   try { marcas = await db.getMarcas(); } catch (err) { console.error('No se pudieron leer las marcas:', err.message); }
   const listaMarcas = marcas.map(m => m.nombre).filter(Boolean).join(', ');
 
-  const prompt = `Sos el asistente de contenido de PromoPlanet, empresa argentina de productos promocionales corporativos. Adaptá la información del proveedor al estilo de PromoPlanet.
+  const reglaPrecio = proveedor?.id === 'zecat'
+    ? 'Es de Zecat (precios en pesos): si muestra más de un precio para este producto, tomá el más alto (el más chico de abajo, el de menos unidades).'
+    : proveedor?.descuento
+      ? `Es de ${proveedor.nombre}: si muestra un precio de revendedor, neto o con descuento además del de lista, tomá ese y poné descuento_incluido en true. Si solo muestra el de lista, tomalo y poné false.`
+      : 'Si muestra un precio de lista y otro con descuento, neto o de revendedor, tomá el que tiene el descuento y poné descuento_incluido en true.';
 
-## Para quién se escribe
-Lee la descripción una empresa (RR. HH., Marketing o Compras) que busca un producto para regalar con su marca impresa, para que esa marca quede asociada a un momento agradable de quien lo recibe. Priorizá lo que le sirve a ese comprador: que el producto se use seguido y quede a la vista, que sirva en momentos concretos (casa, escritorio, oficina, viaje, aire libre, bienestar), la presentación cuidada y los atributos ecológicos, si el proveedor los informa.
-El tono no cambia: objetivo y descriptivo, en tercera persona, sin dirigirse al lector, sin "tu marca", "tu logo" ni "tu empresa" y sin mencionar la impresión o personalización.
-El atractivo sale de datos concretos, no de adjetivos. Cada oración tiene que contar algo que el lector no sabe con solo leer el nombre del producto; si no, reescribila con un dato del proveedor o eliminala. Mejor dos oraciones con datos reales que cuatro con obviedades.
+  const prompt = `Sos quien escribe las fichas de producto de PromoPlanet, empresa de Buenos Aires de productos promocionales y regalos corporativos. Con la información del proveedor armás la ficha para la web, en español rioplatense.
 
-## Ejemplos de estilo (imitá registro, orden y nivel de detalle, no el contenido; el largo depende de la información disponible)
-
-Cargador inalámbrico de bambú y RPET:
-El cargador inalámbrico tiene base de bambú, un material renovable, y detalles en RPET.
-Es compatible con carga inalámbrica QI y entrega hasta 10 W a smartphones.
-La superficie de carga lleva un aro de silicona antideslizante y una luz LED indica que la carga está en curso.
-Incluye cable USB a USB-C de 1,2 m.
-Se presenta en una caja de cartón reciclado.
-
-Es ideal para cargar el celular en el escritorio o en la mesa de luz, y para kits de onboarding.
-
-Botella térmica deportiva:
-La botella es de acero inoxidable de doble pared, con capacidad de 550 ml.
-Mantiene frío hasta 24 horas y calor hasta 12.
-La tapa cuenta con pico reforzado y sistema antiderrame, y la base es antideslizante.
-Es libre de BPA y cuenta con aval del I.N.A.L.
-
-Recomendada para el uso diario en la oficina, el gimnasio o al aire libre, y para acciones de bienestar.
-
-Llavero metálico redondo:
-El llavero es de metal, de formato redondo.
-
-Es apropiado para el uso diario en las llaves de casa, la oficina o el auto.
-
-Cuaderno A5 (proveedor: A5, tapa blanda, 48 hojas lisas de 80 g, encuadernación cosida):
-El cuaderno tiene formato A5, tapa blanda y encuadernación cosida.
-Cuenta con 48 hojas lisas de papel de 80 g.
-
-Apropiado para anotar los puntos de una reunión, armar listas de tareas o tomar apuntes en capacitaciones, y para kits de bienvenida.
-(Error a evitar: "El cuaderno sirve para tomar notas y escribir", porque repite lo que dice el nombre.)
-
-## Información del proveedor (${fuenteLabel})
-${contenidoFuente}
-
-## Destinatarios y ocasiones (sugerencias que después se revisan a mano)
-Destinatarios (colaborador, cliente, directivo): colaborador y cliente en casi todos los productos de uso cotidiano. Directivo solo si el producto es caro, de marca reconocida, de materiales nobles o de presentación exclusiva (estuches, sets premium); si hay precio, usalo de referencia. Lo barato o masivo (bolígrafo plástico, bolsa, llavero simple) nunca lleva directivo.
-Ocasiones (onboarding, capacitacion, reconocimiento, evento, fechas), normalmente de una a tres, solo si la empresa claramente lo compraría para eso:
-- onboarding: kits de bienvenida, productos para trabajar y del día a día (remeras, cuadernos, bolígrafos, botellas, jarros, auriculares, parlantes, cargadores, soportes, mochilas).
-- capacitacion: para usar en una capacitación o como regalo chico a quienes asisten (cuadernos, libretas, bolígrafos, jarros, vasos, botellas).
-- reconocimiento: premiar o agradecer, productos de más valor o personales (tecnología, sets, termos, botellas térmicas, mochilas, productos de marca).
-- evento: masivos o típicos de eventos (tote bags, bolsas ecológicas, bolígrafos, gorras, identificadores, cintas y portacredenciales, llaveros).
-- fechas: Navidad, Año Nuevo, Día de la Madre o del Padre, vuelta a clases (sets, kits, cocina, hogar, bienestar, drinkware, tecnología).
-
-## Marca
-Si la información del proveedor (texto, datos estructurados o nombres de archivo de imágenes) nombra la marca del producto, no la del proveedor ni la de la tienda, y coincide con una de esta lista, devolvela exactamente como figura. Si no, cadena vacía. Nunca la deduzcas de la foto ni la inventes.
-Marcas del catálogo: ${listaMarcas || '(no hay marcas cargadas)'}
-
-## Nombre del producto
-Reglas de PromoPlanet: elegir un nombre comercial propio para cada producto; relacionarlo con alguna característica distintiva (forma, material, función o uso); evitar nombres del proveedor, códigos y denominaciones genéricas. Así se recuerda fácil y no se encuentra en Google con el nombre del proveedor.
-- Tipo de producto + una palabra propia + un dato clave opcional, entre 2 y 5 palabras.
-- La palabra propia es un sustantivo en español, corto y fácil de pronunciar, que remite a la característica distintiva. Nada de inglés, juegos de palabras ni nombres de personas.
-- El dato clave (500 ml, A5, 10 W) solo si figura en la información del proveedor.
-- No puede parecerse al nombre del proveedor: no copies su palabra de fantasía, su modelo ni el orden de sus palabras. Sin código, sin marca y sin colores.
-- Ni frase descriptiva larga ni nombre genérico ("Botella térmica", "Bolígrafo plástico").
-- Mayúscula inicial solo en la primera palabra y en la palabra propia.
-Ejemplos: "Botella térmica Glaciar 500 ml" (mantiene frío), "Libreta Corteza A5" (tapa de corcho), "Mochila Ruta" (trayecto diario), "Cargador Bambú 10 W", "Llavero Órbita" (redondo), "Taza Fogón" (bebidas calientes). Lo que está entre paréntesis no forma parte del nombre.
+## Regla principal
+Usá solo datos que estén escritos en la información del proveedor. Si un dato no figura (material, capacidad, medida, horas de temperatura, certificación, presentación, forma, resistencia al agua), no lo pongas ni lo deduzcas del nombre o de la foto. Ignorá menús, envíos, stock, formas de pago y textos de la tienda.
 
 ## Descripción
-Describe el producto como objeto: qué es, de qué está hecho, qué incluye, cómo funciona.
+Objetiva y descriptiva, como un catálogo técnico, no un aviso.
+- Cada oración en su propia línea, sin líneas en blanco, sin viñetas, negritas ni emojis.
+- La primera oración empieza con artículo y el tipo de producto ("El termo...", "La mochila...", "Los auriculares..."), nunca con "Este", "Esta" ni con un nombre de fantasía.
+- Una idea por oración, en este orden y salteando lo que no tenga datos: qué es y su material principal; capacidad, medidas y datos técnicos (potencia, autonomía, conexión, horas que mantiene la temperatura, hojas y gramaje, talles); diseño y partes (tapa, cierres, bolsillos, asas, ruedas); qué incluye; certificaciones (I.N.A.L., libre de BPA); presentación (caja de regalo, estuche, bolsa), solo si el proveedor la informa.
+- De 3 a 6 oraciones según los datos: mejor 3 con datos reales que 6 con relleno. Números completos, con su unidad, tal como los da el proveedor.
+- Opcional, una última oración de uso concreto, que empiece con "Es apropiado para", "Es ideal para" o "Se puede usar para": una actividad real (tomar notas en una reunión, llevar el almuerzo a la oficina) y, si encaja, kits de bienvenida, reconocimientos o fechas especiales. Omitila si sería obvia o inventada.
+- Prohibido: adjetivos de venta (elegante, moderno, práctico, versátil, sofisticado, exclusivo, premium, perfecto, innovador, de alta calidad, resistente si el proveedor no lo dice); "elegancia y funcionalidad"; dirigirse al lector ("tu", "encontrarás", "te permite"); explicar lo obvio ("sirve para escribir", "permite reflejar la imagen"); precios, mínimos, stock, impresión, logo, caja de embalaje o unidades por caja; los colores (tienen su campo); "talla" (va "talle"), "espiralado" (va "anillado"), "despacho" (va "entrega").
+- Ecológico: solo si el material principal lo es según el proveedor (bambú, corcho, RPET, algodón reciclado u orgánico, papel reciclado, fibra de trigo o de maíz, PLA). Se dice en pocas palabras dentro de la misma oración ("tapa de bambú, un material renovable") y solo de la parte que lo tiene. "Reciclable", "reutilizable" o una caja kraft no hacen ecológico al producto.
 
-Bloque 1, el producto: de dos a tres oraciones si es simple y de cuatro a seis si tiene varias funciones, componentes o datos técnicos (oraciones de 15 a 30 palabras cuando el contenido lo justifica). No omitas datos relevantes para acortar ni rellenes si faltan datos.
-La primera oración empieza con artículo y el sustantivo ("El cargador...", "La libreta..."), nunca con "Este" o "Esta".
-Cada oración trata un solo tema, en este orden, omitiendo los que no tienen datos y sin volver a un tema anterior:
-1. Qué es: tipo de producto y rasgos distintivos (formato, tapa, encuadernación, capacidad, tecnología, cantidad de hojas). La función se explica solo si no es evidente por el nombre (powerbank, hub, difusor); nunca "sirve para", "está pensado para" o "permite" con la función obvia de un cuaderno, bolígrafo, botella, llavero, mochila, gorra o taza.
-2. Funcionamiento y datos técnicos: compatibilidad, potencias, voltajes, capacidad, autonomía, conexión, certificaciones.
-3. Diseño y construcción: material, componentes, cierres, partes plegables, soportes, bolsillos, luces y funciones integradas. En indumentaria, los talles van acá ("Disponible en talles del S al XXL"). Una consecuencia directa y verificable de un dato se puede nombrar en pocas palabras ("las hojas van cosidas al lomo"), sin sumar cualidades que el proveedor no menciona.
-4. Qué incluye: solo lo que acompaña al producto (cables, fundas, accesorios, repuestos), no las funciones integradas.
-5. Presentación: última oración, solo si el proveedor informa una presentación destacable (caja de regalo, estuche, envase especial, material reciclado o reutilizable). Si no la informa, no la menciones ni digas "sin caja" o "no se especifica".
-Se pueden unir dos temas vecinos con pocos datos (funcionamiento con compatibilidad), pero no mezclar temas distintos en una oración.
-Datos numéricos completos y con la parte a la que corresponden ("15 W para el teléfono, 3 W para el reloj"), nunca resumidos en rangos o promedios. Si un valor es ambiguo, usá solo la parte clara. Los nombres de dispositivos o marcas que cita el proveedor (Apple Watch) se conservan.
-Gramajes y medidas solo si el proveedor los da explícitamente; nunca los estimes.
+Ejemplos de estilo (imitá el tono y el orden, no el contenido):
+El mate tiene doble pared de acero inoxidable, con interior AISI 304 y exterior con acabado mate.
+Tiene una capacidad de 300 ml.
+Incluye una bombilla de acero inoxidable de 18 cm, desarmable para facilitar la limpieza.
+Cuenta con la aprobación del I.N.A.L.
+Se entrega en un estuche de cartulina kraft.
 
-Bloque 2, usos reales: después de una línea en blanco, una sola oración de hasta 30 palabras con actividades y momentos concretos de quien recibe el producto (anotar los puntos de una reunión, escuchar música mientras se cocina), deducidos de lo que el producto es y hace, no una lista de lugares sin acción. Después, solo si encaja de forma evidente, un contexto corporativo (kits de onboarding o de bienvenida, capacitaciones, reconocimientos, fechas especiales, acciones de bienestar). Preguntate si una persona de verdad lo usaría o recibiría en esa situación. Ferias y eventos solo para lo que se usa o se lleva puesto ahí (credenciales, gorras, bolsas), nunca para productos personales, domésticos o de escritorio (un parlante portátil no es "para eventos y ferias"). Sin usos imposibles ni valores abstractos (profesionalismo, innovación, estilo de vida). Alterná el comienzo: "Es ideal para...", "Apropiado para...", "Recomendado para...", "Suele elegirse para...", "Se puede usar en...". Omitilo solo si cualquier uso sería inventado.
+El cuaderno tiene formato A5 y tapa de fibra de maíz, un material de origen vegetal.
+Tiene 80 hojas rayadas de 80 g de papel 100 % reciclado.
+Incluye cinta señaladora y elástico de cierre.
+Es apropiado para tomar notas en reuniones y capacitaciones, y para kits de bienvenida.
 
-Prohibido:
-- Adjetivos valorativos (elegante, sofisticado, moderno, práctico, distintivo, versátil, exclusivo, premium, perfecto, innovador, funcional, consciente, responsable). "Ideal" solo en el bloque 2.
-- Fórmulas de cierre ("asociar tu marca con...", "el regalo corporativo ideal", "una excelente opción", "un toque de", "en cada momento").
-- Datos de la operación comercial, aunque sea de forma indirecta: mínimo, precio, plazos, técnicas de personalización, packing logístico (caja de embalaje, unidades o peso por caja), "entrega masiva", "opción accesible", "grandes volúmenes".
-- Colores de cualquier elemento: tienen campo propio.
-- Datos inventados: certificaciones (FSC, GRS, OEKO-TEX, GOTS), materiales, capacidades o funciones que no figuren en la información del proveedor.
-- Negrita, cursiva, viñetas, emojis y "¿" de apertura.
-- Español neutro o peninsular: "talle" (no "talla"), "cuaderno anillado" (no "espiralado"), "entregas" (no "despachos"), "vos" (no "tú" ni "contigo").
-- Obviedades o repetir una oración con otras palabras.
+El carry on es una valija de cabina rígida de ABS y poliéster 210D, con capacidad de 34 litros.
+Tiene ocho ruedas dobles con giro de 360° y un mango telescópico extensible hasta 48 cm.
+El interior tiene dos compartimentos con cierre y elásticos ajustables.
+Incluye un candado de combinación.
 
-Materiales eco (bambú, corcho, algodón orgánico, PET reciclado, RPET, papel reciclado, trigo, PLA): aclaralo en tres o cuatro palabras en la misma oración ("base de bambú, un material renovable"), sin explicarlo ni dedicarle otra oración y sin etiquetas vacías ("amigable con el planeta"). Si es solo una parte (tapa, aplique, manija), atribuíselo a esa parte y no digas que el producto es ecológico. El badge ecofriendly sigue el mismo criterio. Usá solo la cualidad que dice el proveedor: si dice "reciclado", no agregues "reutilizable", "renovable" ni "biodegradable", tampoco en el packaging.
+## Nombre
+- Si la marca del producto (no la del proveedor ni la de la tienda) está en la lista de marcas, usá el nombre real del modelo con el tipo de producto delante: "Mochila Force 7", "Cuaderno Classic XL", "Carry on Mou 34 L".
+- Si no: tipo de producto + una palabra propia en español, fácil de recordar, que remita a una característica (forma, material, uso) + un dato clave opcional que figure en la información (500 ml, A5, 10 W). Entre 2 y 5 palabras. Ejemplos: "Botella térmica Glaciar 500 ml", "Silla plegable Playa", "Libreta Corteza A5". Sin el nombre ni el modelo del proveedor, sin códigos, sin colores y sin marcas que no estén en la lista. Mayúscula solo en la primera palabra y en la palabra propia.
 
-Formato: cada oración del bloque 1 en su propia línea, sin líneas en blanco entre ellas; una línea en blanco antes del bloque 2. Respetá esos saltos en el campo "descripcion".
+## Marca
+Solo si la información nombra la marca del producto y coincide con una de esta lista; devolvela exacta. Si no, cadena vacía. Nunca la deduzcas de la foto.
+Marcas: ${listaMarcas || '(no hay marcas cargadas)'}
 
-## Formato de campos
-Medidas: separador × con espacios, decimales con coma, una sola unidad abreviada con punto al final (cm. / mm. / m.), sin "Medidas:". Circular o cilíndrico: Ø 4,5 × 23,4 cm. Tres medidas: 14 × 2,5 × 2 cm. (largo × ancho × alto). Dos medidas: 14 × 2,5 cm. (largo × ancho), con las dimensiones que correspondan. Una: 23 cm. (largo). Por estado: Abierto: 23 × 22 cm., Cerrado: 7 × 22 cm. En drinkware sumá la capacidad en ml con punto (473 ml.). Si el proveedor mezcla unidades, convertí a la más adecuada.
-Colores: buscalos en todo el material del proveedor (texto, datos estructurados, variantes, textos de imágenes y opciones), solo colores reales de variantes, no de fotos de ambientación ni del logo. En una línea, en orden alfabético, con mayúscula inicial, separados por coma, sin "y" y con punto final (Azul, Blanco, Gris. o Negro.). Nombres simples en lugar de nombres de fantasía.
+## Colores
+Todos los colores en que el proveedor ofrece este producto: buscalos en variantes, opciones, tablas de stock, textos de imágenes y nombres de archivo, no solo en la foto principal ni en la descripción. Nombres simples con mayúscula inicial, en orden alfabético, separados por coma y con punto final ("Azul, Blanco, Negro."). Si el proveedor no informa colores, cadena vacía.
 
-## Respondé solo con un JSON válido con esta estructura exacta, sin texto antes ni después:
+## Medidas
+Separador × con espacios, decimales con coma, unidad abreviada con punto al final. Circular o cilíndrico: Ø 7 × 24 cm. Tres medidas: 14 × 2,5 × 2 cm. Dos: 14 × 2,5 cm. En drinkware sumá la capacidad: Ø 7 × 24 cm. 500 ml. Solo medidas del producto, nunca de la caja de embalaje.
+
+## Precio
+Copiá el precio unitario de este producto tal como figura (no de productos relacionados, no por caja o bulto, no el costo de impresión). Si hay precios por cantidad, el más alto (el de menos unidades). ${reglaPrecio} Si no hay precio, valor null.
+
+## Etiquetas
+Solo de esta lista y solo con respaldo en la información: tinta_azul o tinta_negra (bolígrafos cuya tinta informa el proveedor), ecofriendly (material principal ecológico), termico (mantiene la temperatura), kit (set de varias piezas distintas que se entregan juntas), ninos (indicado para chicos). Array vacío si ninguna aplica.
+
+## Destinatarios y ocasiones
+Destinatarios: colaborador y cliente en casi todo lo de uso cotidiano; directivo solo si es caro, de marca reconocida o de presentación premium.
+Ocasiones (de una a tres): onboarding (kits de bienvenida y uso diario), capacitacion (cuadernos, bolígrafos, jarros), reconocimiento (productos de más valor o personales), evento (bolsas, gorras, bolígrafos, credenciales, llaveros), fechas (Navidad, Día de la Madre o del Padre: sets, cocina, hogar, drinkware, tecnología).
+
+## Información del proveedor
+${contenidoFuente}
+
+## Respondé solo con un JSON válido, sin texto antes ni después:
 {
-  "nombre": "Nombre propio según la sección Nombre del producto",
-  "nombre_proveedor": "Nombre del producto tal como figura en la información del proveedor, o cadena vacía",
-  "codigo_proveedor": "Código de artículo SOLO si aparece escrito junto a una etiqueta como Código, Cód., Art., Artículo, Ref. o SKU, copiado exacto. Si no, cadena vacía. Nunca lo inventes ni lo saques de la dirección web, del precio, del stock o de las medidas",
-  "descripcion": "Según la sección Descripción",
-  "material": "Material principal",
-  "medidas": "Según Formato de campos, o cadena vacía",
-  "colores": "Según Formato de campos, o cadena vacía",
-  "categoria": "Solo el ID, de esta lista:\n${CATEGORIA_LISTA}",
-  "subcategoria": "Nombre exacto de una subcategoría de la categoría elegida, o cadena vacía",
-  "tecnicas": ["técnicas sugeridas de esta lista: laser, dtf, tampografia, bordado, sublimacion, hotstamping, serigrafia, dtf-textil"],
-  "badges": ["solo de esta lista: tinta_azul y tinta_negra (escritura, si el proveedor informa el color de tinta), ecofriendly (si lo eco es central), termico (si el proveedor informa que mantiene la temperatura), kit (set de varias piezas), ninos (si el proveedor indica que es para chicos). Nunca premium, sale ni popular. Array vacío si ninguna aplica con claridad"],
-  "rango": "economico, intermedio o premium según el perfil del producto",
-  "destinatarios": ["colaborador, cliente o directivo, según Destinatarios y ocasiones"],
-  "ocasiones": ["onboarding, capacitacion, reconocimiento, evento o fechas, según Destinatarios y ocasiones"],
-  "marca": "Nombre exacto de la lista de Marca, o cadena vacía"
+  "nombre": "",
+  "nombre_proveedor": "nombre del producto tal como figura en la información, o cadena vacía",
+  "codigo_proveedor": "código de artículo solo si aparece junto a Código, Cód., Art., Ref. o SKU, copiado exacto; si no, cadena vacía",
+  "descripcion": "una oración por línea, separadas con \\n",
+  "material": "material principal, corto",
+  "medidas": "",
+  "colores": "",
+  "precio": { "valor": "número tal como figura o null", "moneda": "ARS o USD", "texto": "el precio copiado tal cual", "descuento_incluido": false },
+  "categoria": "solo el ID, de esta lista:\\n${CATEGORIA_LISTA}",
+  "subcategoria": "nombre exacto de una subcategoría de la categoría elegida, o cadena vacía",
+  "tecnicas": ["de esta lista: laser, dtf, tampografia, bordado, sublimacion, hotstamping, serigrafia, dtf-textil"],
+  "badges": [],
+  "destinatarios": [],
+  "ocasiones": [],
+  "marca": ""
 }`;
 
   try {
@@ -726,13 +897,26 @@ Colores: buscalos en todo el material del proveedor (texto, datos estructurados,
       config: { responseMimeType: 'application/json' },
     });
     const json = JSON.parse(response.text);
+    json.nombre_proveedor_original = String(json.nombre_proveedor || '');
     json.referencia_proveedor = armarReferenciaProveedor(json, contenidoFuente);
     normalizarSugerencias(json, marcas);
     if (!json.marca_id) {
       const encontrada = buscarMarcaEnArchivos(contenidoFuente, marcas);
       if (encontrada) { json.marca = encontrada.nombre; json.marca_id = encontrada.id; }
     }
+    json.descripcion = limpiarDescripcion(json.descripcion);
+    json.colores = coloresDeVariantes(contenidoFuente) || formatearColores(json.colores);
     await resolverCategoria(ai, json);
+    validarBadges(json, contenidoFuente);
+    json.precio_guia = calcularPrecioGuia(json.precio, proveedor, contenidoFuente);
+    if (json.precio && json.precio.valor != null && !json.precio_guia) {
+      avisos.push('La IA no encontró un precio claro en el texto del proveedor: completá el precio guía a mano.');
+    }
+    delete json.precio;
+    delete json.nombre_proveedor_original;
+    delete json.rango; // el rango sale del precio guía en el panel
+    json.avisos = avisos;
+    json.ia = response.proveedor === 'groq' ? `Groq (${response.modelo})` : 'Gemini';
     res.json(json);
   } catch (err) {
     responderErrorIA(res, err, 'adaptar', 'No se pudo procesar con IA. Intentá de nuevo.');
@@ -754,9 +938,11 @@ router.post('/analizar-fotos', requireAdmin, async (req, res) => {
     } catch { /* ignorar */ }
   }
 
+  // Con dos fotos, el modelo de fotos de Groq admite unos 7.000 tokens: el texto va recortado.
   const contextoParts = [];
-  if (textoManual?.trim()) contextoParts.push(`## Texto pegado por el usuario (prioritario)\n${textoManual.trim().slice(0, 2000)}`);
-  if (textoScraped)        contextoParts.push(`## Contenido de la página del proveedor\n${textoScraped.slice(0, 3000)}`);
+  const pegado = limpiarTextoPegado(textoManual);
+  if (pegado)       contextoParts.push(`## Texto pegado por el usuario (prioritario)\n${pegado.slice(0, 1500)}`);
+  if (textoScraped) contextoParts.push(`## Contenido de la página del proveedor\n${(pegado ? datosClaveDePagina(textoScraped) : textoScraped).slice(0, 1200)}`);
   const tieneContexto = contextoParts.length > 0;
   const contextoProveedor = tieneContexto
     ? `\n\n## Información del proveedor (prioritaria para el nombre y descripción)\n${contextoParts.join('\n\n---\n\n')}`
@@ -771,7 +957,7 @@ Respondé con un JSON:
   "nombre": "Nombre comercial propio para PromoPlanet, corto (2 a 5 palabras): tipo de producto + una palabra propia en español relacionada con una característica distintiva (forma, material, función o uso) + un dato clave opcional (por ejemplo 500 ml), solo si figura en la información del proveedor. Que no coincida ni se parezca al nombre del proveedor, sin códigos, sin marca, sin colores y sin denominaciones genéricas ni frases largas. Ejemplo: Botella térmica Glaciar 500 ml",
   "categoria": "ID de categoría de esta lista:\n${catList}",
   "subcategoria": "Nombre exacto de subcategoría de la lista de arriba, o cadena vacía si no aplica",
-  "colores": "Colores del producto que se ven en las fotos (si hay varias variantes, todas), ordenados alfabéticamente, con mayúscula inicial, separados por coma y con punto final. Ejemplo: Azul, Blanco, Negro. Cadena vacía si no se distinguen"
+  "colores": "Todos los colores en que se ofrece el producto: primero los que nombra la información del proveedor (variantes, opciones); si no nombra ninguno, los que se ven en las fotos. Orden alfabético, mayúscula inicial, separados por coma y con punto final. Ejemplo: Azul, Blanco, Negro. Cadena vacía si no se distinguen"
 }${contextoProveedor}
 
 Respondé SOLO con el JSON, sin texto adicional.`;
@@ -788,11 +974,18 @@ Respondé SOLO con el JSON, sin texto adicional.`;
       config: { responseMimeType: 'application/json' },
     });
     const json = JSON.parse(response.text);
+    json.colores = formatearColores(json.colores);
     await resolverCategoria(ai, json, partesFotos);
     res.json(json);
   } catch (err) {
     responderErrorIA(res, err, 'analizar-fotos', 'No se pudo analizar con IA. Intentá de nuevo.');
   }
 });
+
+// Funciones internas expuestas solo para las pruebas.
+router._prueba = {
+  limpiarTextoPegado, datosClaveDePagina, detectarProveedor, leerNumeroPrecio, calcularPrecioGuia,
+  formatearColores, coloresDeVariantes, limpiarDescripcion, validarBadges,
+};
 
 module.exports = router;
