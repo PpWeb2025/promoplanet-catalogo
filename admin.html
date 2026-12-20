@@ -144,6 +144,13 @@
   .stat-value { font-size: 1.8rem; font-weight: 700; color: var(--azul); line-height: 1; margin-bottom: 0.25rem; }
   .stat-sub { font-size: 0.75rem; color: var(--texto-suave); }
 
+  /* PRECIO GUÍA */
+  .precio-guia-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .precio-guia-dato { background: var(--gris-fondo, #f5f7fa); border-radius: var(--radio); padding: 1rem; }
+  .sin-precio-detalle summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--azul); padding: 0.25rem 0; }
+  .sin-precio-detalle table { width: 100%; margin-top: 0.75rem; }
+  .sin-precio-detalle td { padding: 0.4rem 0.5rem; font-size: 0.85rem; border-top: 1px solid var(--gris-borde); }
+
   /* PANEL SECCIONES */
   .panel { background: var(--blanco); border-radius: var(--radio); box-shadow: var(--sombra); margin-bottom: 1.5rem; overflow: hidden; }
   .panel-header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--gris-borde); display: flex; align-items: center; justify-content: space-between; }
@@ -390,6 +397,28 @@
             <div class="stat-label">Categorías activas</div>
             <div class="stat-value" id="stat-cats" style="color:var(--celeste)">8</div>
             <div class="stat-sub">con productos</div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-precio-guia">
+          <div class="panel-header"><span class="panel-title">Precio guía del proveedor</span></div>
+          <div class="panel-body">
+            <div class="precio-guia-grid">
+              <div class="precio-guia-dato">
+                <div class="stat-label">Con precio guía</div>
+                <div class="stat-value" id="stat-con-precio" style="color:var(--verde)">0</div>
+                <div class="stat-sub" id="stat-con-precio-sub"></div>
+              </div>
+              <div class="precio-guia-dato">
+                <div class="stat-label">Sin precio guía</div>
+                <div class="stat-value" id="stat-sin-precio" style="color:var(--rojo)">0</div>
+                <div class="stat-sub" id="stat-sin-precio-sub"></div>
+              </div>
+            </div>
+            <details id="sin-precio-detalle" class="sin-precio-detalle" style="display:none">
+              <summary id="sin-precio-resumen">Ver los productos sin precio guía</summary>
+              <div id="sin-precio-lista"></div>
+            </details>
           </div>
         </div>
 
@@ -1900,6 +1929,7 @@ async function renderDashboard() {
   document.getElementById('stat-total').textContent = lista.length;
   document.getElementById('stat-pub').textContent = pub;
   document.getElementById('stat-draft').textContent = lista.length - pub;
+  renderPrecioGuia(lista);
   const recientes = lista.slice(0, 5);
   const el = document.getElementById('dashboard-recientes');
   if (!recientes.length) {
@@ -1913,6 +1943,35 @@ async function renderDashboard() {
       <td style="padding:0.5rem 0.5rem">${p.nombre}</td>
       <td style="padding:0.5rem 0.5rem"><span class="badge badge-${p.estado === 'publicado' ? 'active' : 'draft'}">${p.estado}</span></td>
       <td style="padding:0.5rem 1rem;font-size:0.75rem;color:var(--texto-suave)">${new Date(p.fecha_carga).toLocaleDateString('es-AR')}</td>
+    </tr>`).join('') + '</tbody></table>';
+}
+
+function renderPrecioGuia(lista) {
+  const tienePrecio = p => Number(p.precio_proveedor) > 0;
+  const esPub = p => p.estado === 'publicado';
+  const con = lista.filter(tienePrecio);
+  const sin = lista.filter(p => !tienePrecio(p));
+  const detalle = (arr) => {
+    const pub = arr.filter(esPub).length;
+    return `${pub} publicados · ${arr.length - pub} borradores`;
+  };
+  document.getElementById('stat-con-precio').textContent = con.length;
+  document.getElementById('stat-con-precio-sub').textContent = detalle(con);
+  document.getElementById('stat-sin-precio').textContent = sin.length;
+  document.getElementById('stat-sin-precio-sub').textContent = detalle(sin);
+  const det = document.getElementById('sin-precio-detalle');
+  if (!sin.length) { det.style.display = 'none'; return; }
+  det.style.display = '';
+  document.getElementById('sin-precio-resumen').textContent =
+    `Ver los ${sin.length} productos sin precio guía`;
+  const orden = [...sin].sort((a, b) =>
+    (esPub(b) - esPub(a)) || String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }));
+  document.getElementById('sin-precio-lista').innerHTML = '<table><tbody>' +
+    orden.map(p => `<tr>
+      <td><span style="font-family:'DM Mono',monospace;font-size:0.8rem;color:var(--celeste)">${_escHtml(p.codigo)}</span></td>
+      <td>${_escHtml(p.nombre)}</td>
+      <td><span class="badge badge-${esPub(p) ? 'active' : 'draft'}">${_escHtml(p.estado)}</span></td>
+      <td style="text-align:right"><button class="btn btn-outline btn-sm" onclick="editarProducto(${Number(p.id)})">✏️ Cargar precio</button></td>
     </tr>`).join('') + '</tbody></table>';
 }
 
