@@ -588,7 +588,12 @@ app.get('*', (req, res) => {
 });
 
 initDb()
-  .then(() => {
+  .then(async () => {
+        try {
+          await require('./lib/renombres').aplicarRenombres(getClient());
+        } catch (err) {
+          console.error('[renombres] No se pudieron aplicar:', err.message);
+        }
         app.listen(PORT, () => {
                 console.log(`PromoPlanet corriendo en http://localhost:${PORT}`);
                 console.log(` Catálogo: http://localhost:${PORT}/`);
