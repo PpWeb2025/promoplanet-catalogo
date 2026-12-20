@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { GoogleGenAI, Type } = require('@google/genai');
 const { requireAdmin } = require('../middleware/auth');
 const db = require('../db');
+const { buscarRepetidos, palabrasUsadas } = require('../lib/nombresProducto');
 
 // Tiempo máximo para leer la página del proveedor. Si no responde, se avisa en lugar de esperar sin límite.
 const TIMEOUT_PROVEEDOR_MS = 15000;
@@ -443,6 +444,49 @@ async function generarConReintento(ai, params) {
   }
 }
 
+// Si el nombre que propuso la IA ya lo usa otro producto (la misma palabra propia, aunque
+// cambie el tipo), le pide otro una vez con la lista de palabras que ya usa el catálogo.
+// Si sigue repetido, deja el nombre y suma un aviso para el panel.
+async function evitarNombreRepetido(ai, json, marcas, avisos) {
+  if (!json || !json.nombre) return;
+  let productos = [];
+  try { productos = await db.getProductos(); } catch (err) {
+    console.error('No se pudieron leer los productos para revisar el nombre:', err.message);
+    return;
+  }
+  const producto = { nombre: json.nombre, marca_id: json.marca_id || null };
+  let repetidos = buscarRepetidos(producto, productos, marcas);
+  if (!repetidos.length) return;
+
+  const usadas = palabrasUsadas(productos, marcas);
+  const ejemplo = repetidos[0];
+  const prompt = `El nombre "${json.nombre}" no sirve porque ya existe "${ejemplo.nombre}" en el catálogo${ejemplo.palabra ? ` (repite "${ejemplo.palabra}")` : ''}.
+Proponé otro nombre con la misma estructura: tipo de producto + una palabra propia en español, fácil de recordar + el dato clave si el nombre lo tenía (500 ml, A5).${json.marca ? ` Si es de la marca ${json.marca}, conservá el nombre real del modelo y agregá solo lo que lo distinga (capacidad, tamaño o versión).` : ''}
+La palabra propia no puede ser ninguna de estas, que ya usa el catálogo: ${usadas.join(', ')}.
+Respondé solo con un JSON: {"nombre": "..."}`;
+
+  try {
+    const r = await generarConReintento(ai, {
+      model: MODELO_IA,
+      contents: prompt,
+      config: { responseMimeType: 'application/json' },
+    });
+    const nuevo = String((JSON.parse(r.text) || {}).nombre || '').trim();
+    if (nuevo) {
+      const otra = buscarRepetidos({ ...producto, nombre: nuevo }, productos, marcas);
+      if (!otra.length) { json.nombre = nuevo; return; }
+      repetidos = otra;
+      json.nombre = nuevo;
+    }
+  } catch (err) {
+    console.warn('No se pudo pedir otro nombre a la IA:', err.message);
+  }
+  if (Array.isArray(avisos)) {
+    const lista = repetidos.slice(0, 3).map(x => `${x.codigo} ${x.nombre}`).join(', ');
+    avisos.push(`El nombre se parece a uno que ya está en el catálogo (${lista}): cambiá la palabra propia.`);
+  }
+}
+
 // Responde con un mensaje claro según el tipo de error de la IA.
 function responderErrorIA(res, err, etiqueta, mensajeGenerico) {
   console.error(`Error IA ${etiqueta}:`, err.message);
@@ -845,7 +889,8 @@ Incluye un candado de combinación.
 
 ## Nombre
 - Si la marca del producto (no la del proveedor ni la de la tienda) está en la lista de marcas, usá el nombre real del modelo con el tipo de producto delante: "Mochila Force 7", "Cuaderno Classic XL", "Carry on Mou 34 L".
-- Si no: tipo de producto + una palabra propia en español, fácil de recordar, que remita a una característica (forma, material, uso) + un dato clave opcional que figure en la información (500 ml, A5, 10 W). Entre 2 y 5 palabras. Ejemplos: "Botella térmica Glaciar 500 ml", "Silla plegable Playa", "Libreta Corteza A5". Sin el nombre ni el modelo del proveedor, sin códigos, sin colores y sin marcas que no estén en la lista. Mayúscula solo en la primera palabra y en la palabra propia.
+- Si no: tipo de producto + una palabra propia en español, fácil de recordar, que remita a una característica (forma, material, uso) + un dato clave opcional que figure en la información (500 ml, A5, 10 W). Entre 2 y 5 palabras. Ejemplos de forma: "Botella térmica Glaciar 500 ml", "Silla plegable Playa", "Libreta Corteza A5" (esas palabras ya están usadas: no las repitas). Sin el nombre ni el modelo del proveedor, sin códigos, sin colores y sin marcas que no estén en la lista. Mayúscula solo en la primera palabra y en la palabra propia.
+- La palabra propia no puede ser la de otro producto del catálogo, aunque sea de otro tipo (si ya existe "Botella térmica Cumbre", no va "Mug Cumbre").
 
 ## Marca
 Solo si la información nombra la marca del producto y coincide con una de esta lista; devolvela exacta. Si no, cadena vacía. Nunca la deduzcas de la foto.
@@ -904,6 +949,7 @@ ${contenidoFuente}
       const encontrada = buscarMarcaEnArchivos(contenidoFuente, marcas);
       if (encontrada) { json.marca = encontrada.nombre; json.marca_id = encontrada.id; }
     }
+    await evitarNombreRepetido(ai, json, marcas, avisos);
     json.descripcion = limpiarDescripcion(json.descripcion);
     json.colores = coloresDeVariantes(contenidoFuente) || formatearColores(json.colores);
     await resolverCategoria(ai, json);
@@ -954,7 +1000,7 @@ ${tieneContexto ? 'Priorizá el nombre y la descripción del proveedor sobre lo 
 
 Respondé con un JSON:
 {
-  "nombre": "Nombre comercial propio para PromoPlanet, corto (2 a 5 palabras): tipo de producto + una palabra propia en español relacionada con una característica distintiva (forma, material, función o uso) + un dato clave opcional (por ejemplo 500 ml), solo si figura en la información del proveedor. Que no coincida ni se parezca al nombre del proveedor, sin códigos, sin marca, sin colores y sin denominaciones genéricas ni frases largas. Ejemplo: Botella térmica Glaciar 500 ml",
+  "nombre": "Nombre comercial propio para PromoPlanet, corto (2 a 5 palabras): tipo de producto + una palabra propia en español relacionada con una característica distintiva (forma, material, función o uso) + un dato clave opcional (por ejemplo 500 ml), solo si figura en la información del proveedor. Que no coincida ni se parezca al nombre del proveedor ni a otro producto del catálogo, sin códigos, sin marca, sin colores y sin denominaciones genéricas ni frases largas. Ejemplo de forma (esa palabra ya está usada): Botella térmica Glaciar 500 ml",
   "categoria": "ID de categoría de esta lista:\n${catList}",
   "subcategoria": "Nombre exacto de subcategoría de la lista de arriba, o cadena vacía si no aplica",
   "colores": "Todos los colores en que se ofrece el producto: primero los que nombra la información del proveedor (variantes, opciones); si no nombra ninguno, los que se ven en las fotos. Orden alfabético, mayúscula inicial, separados por coma y con punto final. Ejemplo: Azul, Blanco, Negro. Cadena vacía si no se distinguen"
@@ -976,6 +1022,10 @@ Respondé SOLO con el JSON, sin texto adicional.`;
     const json = JSON.parse(response.text);
     json.colores = formatearColores(json.colores);
     await resolverCategoria(ai, json, partesFotos);
+    let marcas = [];
+    try { marcas = await db.getMarcas(); } catch (err) { console.error('No se pudieron leer las marcas:', err.message); }
+    json.avisos = [];
+    await evitarNombreRepetido(ai, json, marcas, json.avisos);
     res.json(json);
   } catch (err) {
     responderErrorIA(res, err, 'analizar-fotos', 'No se pudo analizar con IA. Intentá de nuevo.');

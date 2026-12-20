@@ -6,6 +6,7 @@ const { requireAdmin } = require('../middleware/auth');
 const db = require('../db');
 const { purgeCatalogCache } = require('../lib/cloudflare');
 const { corregirNombreArchivo, limpiarNombreArchivo } = require('../lib/nombreArchivo');
+const { buscarRepetidos } = require('../lib/nombresProducto');
 
 const os = require('os');
 const fs = require('fs');
@@ -59,6 +60,21 @@ router.get('/admin/next-code', requireAdmin, async (req, res) => {
     return m ? Math.max(max, parseInt(m[1])) : max;
   }, 0);
   res.json({ codigo: `PP-${String(maxNum + 1).padStart(3, '0')}` });
+});
+
+// Avisa si el nombre (o su palabra propia, sin el tipo de producto) ya lo usa otro producto.
+router.get('/admin/nombre-repetido', requireAdmin, async (req, res) => {
+  const { nombre, id, marca_id } = req.query;
+  if (!nombre || !String(nombre).trim()) return res.json({ repetidos: [] });
+  try {
+    const [todos, marcas] = await Promise.all([db.getProductos(), db.getMarcas()]);
+    const repetidos = buscarRepetidos({ nombre, id: id || null, marca_id: marca_id || null }, todos, marcas)
+      .map(r => ({ codigo: r.codigo, nombre: r.nombre, palabra: r.palabra, estado: r.estado }));
+    res.json({ repetidos });
+  } catch (err) {
+    console.error('Error al revisar nombre repetido:', err.message);
+    res.status(500).json({ error: 'No se pudo revisar el nombre' });
+  }
 });
 
 router.get('/admin/list', requireAdmin, async (req, res) => {

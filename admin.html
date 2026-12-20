@@ -282,6 +282,8 @@
     .stats-grid { grid-template-columns: 1fr 1fr; }
     .form-grid { grid-template-columns: 1fr; }
   }
+  .aviso-nombre-repetido { margin-top: 0.35rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--amarillo-light); color: #92400e; font-size: 0.76rem; line-height: 1.4; }
+  .aviso-nombre-repetido strong { font-weight: 600; }
 </style>
 </head>
 <body>
@@ -530,8 +532,9 @@
                 </div>
                 <div class="form-group">
                   <label>Nombre del producto *</label>
-                  <input type="text" id="agregar-f-nombre" oninput="actualizarNombresPreview()">
+                  <input type="text" id="agregar-f-nombre" oninput="actualizarNombresPreview(); revisarNombreConPausa('agregar-f-nombre')">
                   <div id="agregar-nombre-hint" style="display:none;font-size:0.72rem;color:var(--texto-suave);margin-top:0.25rem">Nombre sugerido por la IA. Podés editarlo.</div>
+                  <div id="agregar-f-nombre-repetido" class="aviso-nombre-repetido" style="display:none"></div>
                 </div>
                 <div class="form-group">
                   <label>Categoría *</label>
@@ -931,8 +934,9 @@
         </div>
         <div class="form-group">
           <label>Nombre del producto *</label>
-          <input type="text" id="f-nombre">
+          <input type="text" id="f-nombre" oninput="revisarNombreConPausa('f-nombre')">
           <div id="f-nombre-hint" style="display:none;font-size:0.72rem;color:var(--texto-suave);margin-top:0.25rem">Nombre sugerido por la IA. Podés editarlo.</div>
+          <div id="f-nombre-repetido" class="aviso-nombre-repetido" style="display:none"></div>
         </div>
         <div class="form-group">
           <label>Categoría *</label>
@@ -1365,6 +1369,7 @@ function limpiarForm() {
   const otroinp = document.getElementById('f-proveedor-otro');
   if (otroinp) { otroinp.value = ''; otroinp.style.display = 'none'; }
   document.getElementById('f-nombre-hint').style.display = 'none';
+  mostrarNombreRepetido('f-nombre', []);
   actualizarSubcats('');
   document.getElementById('f-minimo').value = '';
   document.getElementById('f-precio-proveedor').value = '';
@@ -1551,6 +1556,7 @@ async function guardarProducto(estado) {
   const nombre = document.getElementById('f-nombre').value.trim();
   const cat = document.getElementById('f-categoria').value;
   if (!codigo || !nombre || !cat) { showToast('Completá código, nombre y categoría', 'error'); return; }
+  if (!(await confirmarNombreRepetido('f-nombre'))) return;
 
   const getChecked = groupId => Array.from(document.querySelectorAll(`#${groupId} input:checked`)).map(i => i.value);
 
@@ -1820,6 +1826,7 @@ async function editarProducto(id) {
   document.getElementById('modal-prod-title').textContent = 'Editar producto';
   document.getElementById('f-codigo').value = p.codigo;
   document.getElementById('f-nombre').value = p.nombre;
+  setTimeout(() => revisarNombreRepetido('f-nombre'), 0);
   document.getElementById('f-categoria').value = p.categoria;
   actualizarSubcats(p.categoria);
   document.getElementById('f-subcategoria').value = p.subcategoria || '';
@@ -2503,6 +2510,7 @@ async function analizarConIA(btn) {
 
     document.getElementById('agregar-f-nombre').value = nombre;
     document.getElementById('agregar-nombre-hint').style.display = nombre ? '' : 'none';
+    setTimeout(() => revisarNombreRepetido('agregar-f-nombre'), 0);
     document.getElementById('agregar-f-categoria').value = categoria;
     actualizarSubcatsAgregar(categoria, subcategoria);
     avisarSinCategoria('agregar-f-categoria');
@@ -2821,6 +2829,7 @@ function resetAgregar() {
   document.getElementById('agregar-f-proveedor-otro').style.display = 'none';
   document.getElementById('agregar-f-referencia-proveedor').value = '';
   document.getElementById('agregar-nombre-hint').style.display = 'none';
+  mostrarNombreRepetido('agregar-f-nombre', []);
   document.getElementById('agregar-f-notas').value = '';
 }
 
@@ -2831,6 +2840,7 @@ async function confirmarAgregarProducto(btn, estadoForzado) {
   if (!nombre || !categoria) { showToast('Completá nombre y categoría', 'error'); return; }
   if (!_agregarFiles.length) { showToast('No hay fotos cargadas', 'error'); return; }
   if (!_agregarCodigo) { showToast('El producto no tiene código asignado. Recargá la página antes de subir las fotos.', 'error'); return; }
+  if (!(await confirmarNombreRepetido('agregar-f-nombre'))) return;
 
   const estado = estadoForzado || 'borrador';
   const getChecked = groupId => Array.from(
@@ -3013,6 +3023,7 @@ function cargarEnFormulario() {
   document.getElementById('modal-prod-title').textContent = 'Nuevo producto';
   document.getElementById('f-nombre').value = _iaData.nombre || '';
   document.getElementById('f-nombre-hint').style.display = _iaData.nombre ? '' : 'none';
+  setTimeout(() => revisarNombreRepetido('f-nombre'), 0);
   document.getElementById('f-descripcion').value = _iaData.descripcion || '';
   document.getElementById('f-material').value = _iaData.material || '';
   document.getElementById('f-medidas').value = _iaData.medidas || '';
@@ -3143,6 +3154,7 @@ async function analizarConIAEdicion(btn) {
 
     if (nombre)    document.getElementById('f-nombre').value    = nombre;
     if (nombre)    document.getElementById('f-nombre-hint').style.display = '';
+    if (nombre)    setTimeout(() => revisarNombreRepetido('f-nombre'), 0);
     if (dataURL?.descripcion) document.getElementById('f-descripcion').value = dataURL.descripcion.replace(/\n{2,}/g, '\n').trim();
     if (dataURL?.material)    document.getElementById('f-material').value    = dataURL.material;
     if (dataURL?.medidas)     document.getElementById('f-medidas').value     = dataURL.medidas;
@@ -3427,6 +3439,73 @@ function showToast(msg, tipo) {
 
 // Si después de aplicar la respuesta de la IA el campo de categoría quedó vacío,
 // lo resalta y avisa para que se elija a mano. El resaltado se quita al elegir.
+// ============================================================
+// NOMBRES REPETIDOS — dos productos no comparten la palabra propia
+// ============================================================
+const _nombreRepetido = {};
+const _nombreRepetidoTimer = {};
+
+function _datosNombre(inputId) {
+  const esAgregar = inputId === 'agregar-f-nombre';
+  const marca = document.getElementById(esAgregar ? 'agregar-f-marca' : 'f-marca');
+  return {
+    nombre: (document.getElementById(inputId)?.value || '').trim(),
+    id: esAgregar ? null : editandoId,
+    marca_id: marca && marca.value ? marca.value : '',
+  };
+}
+
+function _escHtml(t) {
+  return String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function mostrarNombreRepetido(inputId, repetidos) {
+  const aviso = document.getElementById(inputId + '-repetido');
+  if (!aviso) return;
+  if (!repetidos || !repetidos.length) { aviso.style.display = 'none'; aviso.innerHTML = ''; return; }
+  const palabra = repetidos.find(r => r.palabra)?.palabra;
+  const lista = repetidos.slice(0, 4).map(r =>
+    `<strong>${_escHtml(r.codigo)}</strong> ${_escHtml(r.nombre)}${r.estado && r.estado !== 'publicado' ? ' (borrador)' : ''}`
+  ).join('<br>');
+  const resto = repetidos.length > 4 ? `<br>y ${repetidos.length - 4} más.` : '';
+  aviso.innerHTML = `⚠️ Este nombre ya se usa en otro producto${palabra ? ` («${_escHtml(palabra)}»)` : ''}:<br>${lista}${resto}<br>Conviene cambiar la palabra propia.`;
+  aviso.style.display = '';
+}
+
+async function revisarNombreRepetido(inputId) {
+  const datos = _datosNombre(inputId);
+  if (!datos.nombre) { _nombreRepetido[inputId] = []; mostrarNombreRepetido(inputId, []); return []; }
+  const qs = new URLSearchParams({ nombre: datos.nombre });
+  if (datos.id != null) qs.set('id', datos.id);
+  if (datos.marca_id) qs.set('marca_id', datos.marca_id);
+  try {
+    const res = await fetch('/api/productos/admin/nombre-repetido?' + qs.toString());
+    if (!res.ok) return _nombreRepetido[inputId] || [];
+    const { repetidos } = await res.json();
+    // Si mientras tanto cambió el texto, esta respuesta ya no sirve.
+    if (_datosNombre(inputId).nombre !== datos.nombre) return repetidos || [];
+    _nombreRepetido[inputId] = repetidos || [];
+    mostrarNombreRepetido(inputId, _nombreRepetido[inputId]);
+    return _nombreRepetido[inputId];
+  } catch {
+    return _nombreRepetido[inputId] || [];
+  }
+}
+
+function revisarNombreConPausa(inputId) {
+  clearTimeout(_nombreRepetidoTimer[inputId]);
+  _nombreRepetidoTimer[inputId] = setTimeout(() => revisarNombreRepetido(inputId), 500);
+}
+
+// Al guardar: si el nombre está repetido, pregunta antes de seguir.
+async function confirmarNombreRepetido(inputId) {
+  clearTimeout(_nombreRepetidoTimer[inputId]);
+  const repetidos = await revisarNombreRepetido(inputId);
+  if (!repetidos.length) return true;
+  const lista = repetidos.slice(0, 4).map(r => `• ${r.codigo} ${r.nombre}`).join('\n');
+  return confirm(`El nombre ya se usa en otro producto:\n${lista}\n\n¿Guardar igual?`);
+}
+
 function avisarSinCategoria(selectId) {
   const sel = document.getElementById(selectId);
   if (!sel) return;
