@@ -5,7 +5,7 @@ const session = require('express-session');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
-const { initDb, getClient, getProductos, getProductoByCodigo, getMarcaById } = require('./db');
+const { initDb, getClient, getProductos, getProductoByCodigo, getMarcaById, getMarcas } = require('./db');
 const { SesionesTurso } = require('./lib/sesionesTurso');
 
 // Las etiquetas para compartir y los datos de la empresa de la portada van entre marcas en index.html.
@@ -48,6 +48,7 @@ const REDIRECTS_301 = {
   // Rutas de colección sin slug
   '/categoria':               '/',
   '/ocasion':                 '/',
+  '/marca':                   '/',
   // Misc
   '/producto/PP-435':         '/',
   '/producto/PP-419':         '/',
@@ -177,13 +178,19 @@ app.get('/sitemap.xml', async (req, res) => {
       return `  <url><loc>https://promoplanet.ar${seg}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`;
     }).join('\n');
     const productos = await getProductos({ soloPublicados: true });
+    // Páginas por marca: solo las marcas con al menos un producto publicado.
+    const marcas = await getMarcas().catch(() => []);
+    const marcaUrls = marcas
+      .filter(m => productos.some(p => Number(p.marca_id) === Number(m.id)))
+      .map(m => `  <url><loc>https://promoplanet.ar/marca/${slugMarca(m.nombre)}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`)
+      .join('\n');
     // lastmod: fecha del último cambio de la ficha (o la de carga, en las que no se tocaron desde entonces).
     const prodUrls = productos.map(p => {
       const fecha = String(p.updated_at || p.fecha_carga || '').slice(0, 10);
       const lastmod = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `<lastmod>${fecha}</lastmod>` : '';
       return `  <url><loc>https://promoplanet.ar/producto/${encodeURIComponent(p.codigo)}</loc>${lastmod}<changefreq>weekly</changefreq></url>`;
     }).join('\n');
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://promoplanet.ar/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n  <url><loc>https://promoplanet.ar/clientes</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>\n${landingUrls}\n${prodUrls}\n</urlset>`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://promoplanet.ar/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n  <url><loc>https://promoplanet.ar/clientes</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>\n${landingUrls}\n${marcaUrls ? marcaUrls + '\n' : ''}${prodUrls}\n</urlset>`;
     res.type('application/xml');
     res.send(xml);
   } catch (err) {
@@ -439,6 +446,7 @@ async function renderLanding(res, landing, canonicalUrl) {
       if (landing.tipo === 'categoria') return p.categoria === landing.filtro;
       if (landing.tipo === 'ocasion')   return parseArray(p.ocasiones).includes(landing.filtro);
       if (landing.tipo === 'badge')     return parseArray(p.badges).includes(landing.filtro);
+      if (landing.tipo === 'marca')     return Number(p.marca_id) === Number(landing.filtro);
       return false;
     });
     const jsonLd = {
@@ -495,6 +503,48 @@ app.get('/ocasion/:slug', async (req, res) => {
   const landing = LANDINGS.find(l => l.tipo === 'ocasion' && l.slug === req.params.slug);
   if (!landing) return render404(res);
   return renderLanding(res, landing, `https://promoplanet.ar/ocasion/${landing.slug}`);
+});
+
+// Nombre de marca a dirección: minúsculas, sin acentos y con guiones (Victorinox Swiss Army → victorinox-swiss-army).
+// La misma cuenta está en index.html (slugMarca) para que los dos lados armen la misma dirección.
+function slugMarca(nombre) {
+  return String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' y ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+// Página por marca (/marca/stanley): los productos publicados de esa marca, con título y texto propios para Google.
+app.get('/marca/:slug', async (req, res) => {
+  let marca;
+  try {
+    const marcas = await getMarcas();
+    marca = marcas.find(m => slugMarca(m.nombre) === req.params.slug);
+  } catch (err) {
+    console.error('Marca landing error:', err);
+    return render503(res);
+  }
+  if (!marca) return render404(res);
+  // Una marca sin productos publicados no tiene página (evita páginas vacías en Google).
+  try {
+    const publicados = await getProductos({ soloPublicados: true });
+    if (!publicados.some(p => Number(p.marca_id) === Number(marca.id))) return render404(res);
+  } catch (err) {
+    console.error('Marca landing error:', err);
+    return render503(res);
+  }
+  const nombre = marca.nombre;
+  const landing = {
+    slug: slugMarca(nombre),
+    tipo: 'marca',
+    filtro: marca.id,
+    h1: `Productos ${nombre} personalizados con logo`,
+    title: `Productos ${nombre} con logo para empresas | PromoPlanet`,
+    description: `Productos ${nombre} personalizados con logo para regalos corporativos y merchandising. Cotización para empresas, con entregas en CABA y GBA.`,
+    intro: [
+      `PromoPlanet ofrece productos ${nombre} para regalos empresariales y merchandising corporativo, personalizados con el logo de cada empresa.`,
+      `Esta página reúne los productos ${nombre} del catálogo. Cada uno se cotiza según la cantidad y la técnica de personalización, para kits de bienvenida, eventos, reconocimientos y regalos de fin de año.`,
+    ],
+  };
+  return renderLanding(res, landing, `https://promoplanet.ar/marca/${landing.slug}`);
 });
 
 app.get('/sustentable', async (req, res) => {

@@ -460,8 +460,13 @@
     flex: 0 0 120px; display: flex; align-items: center; justify-content: center; height: 54px; padding: 0.4rem 0.85rem;
     background: transparent; border: none; border-radius: 8px;
     cursor: pointer; font-family: 'DM Sans', sans-serif;
-    font-size: 0.85rem; color: var(--azul); font-weight: 600;
+    font-size: 0.85rem; color: var(--azul); font-weight: 600; text-decoration: none;
   }
+  .marca-cabecera { display: flex; align-items: center; gap: 1rem; padding: 0.85rem 1.1rem; margin: 0 0 1rem; border: 1px solid var(--gris-borde); border-radius: 12px; background: #fff; }
+  .marca-cabecera img { max-height: 44px; max-width: 120px; object-fit: contain; flex-shrink: 0; }
+  .marca-cabecera h2 { font-family: 'DM Sans', sans-serif; font-size: 1.05rem; font-weight: 700; color: var(--azul); margin: 0 0 0.15rem; }
+  .marca-cabecera p { font-size: 0.82rem; color: var(--texto-suave); margin: 0; }
+  .mp-marca-ver { font-size: 0.78rem; color: var(--celeste); text-decoration: underline; margin-left: 4px; }
   .marca-tile img { max-width: 100%; max-height: 32px; object-fit: contain; filter: grayscale(1); opacity: 0.6; transition: filter 0.2s, opacity 0.2s; }
   .marca-tile:hover img, .marca-tile:focus-visible img { filter: none; opacity: 1; }
   .marcas-flecha { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--gris-borde); background: var(--blanco); color: var(--azul); font-size: 1.1rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 2; }
@@ -894,6 +899,9 @@
     .marcas-carrusel { padding: 0.1rem 2rem; }
     .marca-tile { flex: 0 0 96px; height: 46px; padding: 0.35rem 0.6rem; }
     .marca-tile img { max-height: 26px; }
+    .marca-cabecera { gap: 0.75rem; padding: 0.7rem 0.85rem; }
+    .marca-cabecera img { max-height: 34px; max-width: 90px; }
+    .marca-cabecera h2 { font-size: 0.98rem; }
     .marcas-flecha { width: 26px; height: 26px; font-size: 1rem; }
     .marcas-flecha.izq { left: 0.3rem; }
     .marcas-flecha.der { right: 0.3rem; }
@@ -1504,6 +1512,7 @@
       </div>
       </div>
     </div>
+    <div class="marca-cabecera" id="marca-cabecera" style="display:none"></div>
     <div class="filtros-activos" id="filtros-activos" style="display:none" aria-label="Filtros aplicados"></div>
     <div class="products-grid" id="products-grid"></div>
     <div class="ver-mas-wrap" id="ver-mas-wrap" style="display:none">
@@ -1600,6 +1609,7 @@
         <div id="mp-marca" style="display:none;align-items:center;gap:8px;margin-top:6px">
           <img id="mp-marca-logo" src="" alt="" style="height:28px;width:auto;max-width:72px;object-fit:contain;border-radius:5px;background:#f3f4f6;padding:3px;box-sizing:border-box">
           <span id="mp-marca-nombre" style="font-size:0.8rem;font-weight:600;color:var(--texto-suave)"></span>
+          <a id="mp-marca-ver" class="mp-marca-ver" href="/">Ver todos</a>
         </div>
       </div>
       <button class="modal-close" onclick="cerrarProducto()">✕</button>
@@ -2312,6 +2322,7 @@ function filtrar() {
   }
 
   renderProductos(visible);
+  renderCabeceraMarca();
   actualizarClearFilters();
   renderChipsFiltros(q);
   actualizarBotonResultados(visible.length);
@@ -2545,6 +2556,10 @@ function verProducto(id) {
     document.getElementById('mp-marca-logo').src = logoSrc(marca.logo_url);
     document.getElementById('mp-marca-logo').alt = marca.nombre;
     document.getElementById('mp-marca-nombre').textContent = marca.nombre;
+    const ver = document.getElementById('mp-marca-ver');
+    ver.href = '/marca/' + slugMarca(marca.nombre);
+    ver.textContent = `Ver todos los productos ${marca.nombre}`;
+    ver.onclick = (e) => { e.preventDefault(); cerrarProducto(); elegirMarcaPortada(Number(p.marca_id)); };
     mpMarca.style.display = 'flex';
   } else {
     mpMarca.style.display = 'none';
@@ -2823,9 +2838,9 @@ function renderMarcasStrip() {
     const m = MARCAS[id];
     const nombre = escAttr(m.nombre);
     const extra = copia ? ' tabindex="-1" aria-hidden="true" data-copia="1"' : ` title="Ver productos ${nombre}" aria-label="Ver productos ${nombre}"`;
-    return `<button type="button" class="marca-tile" onclick="elegirMarcaPortada(${Number(id)})"${extra}>
+    return `<a class="marca-tile" href="/marca/${slugMarca(m.nombre)}" onclick="elegirMarcaPortada(${Number(id)});return false"${extra}>
       ${m.logo_url ? `<img src="${escAttr(logoSrcFranja(m.logo_url))}" alt="${copia ? '' : nombre}" loading="lazy">` : nombre}
-    </button>`;
+    </a>`;
   }).join('');
   strip.innerHTML = tiles(false);
   strip.scrollLeft = 0;
@@ -2887,10 +2902,17 @@ function moverMarcas(dir) {
   strip.scrollBy({ left: dir * salto, behavior: 'smooth' });
 }
 
+// Desde la franja de marcas o desde un producto: se abre la página de la marca con todos sus productos,
+// sin los demás filtros que hubiera elegidos.
 function elegirMarcaPortada(id) {
+  const input = document.getElementById('search-input');
+  if (input) input.value = '';
+  catActiva = 'todos'; subcatActiva = 'todos'; destActivo = 'todos'; occActiva = 'todos';
+  tagActivo = 'todos'; ecoActivo = false; areaActiva = 'todos'; kitActivo = false; minRango = 'todos';
   marcaActiva = id;
-  renderMarcasFilter();
+  sincronizarControles();
   filtrar();
+  syncUrl(urlSegunFiltros());
   document.getElementById('catalogo').scrollIntoView({ behavior: 'smooth' });
 }
 
@@ -2898,6 +2920,31 @@ function setMarca(id) {
   marcaActiva = (id !== 'todos' && marcaActiva === id) ? 'todos' : id;
   renderMarcasFilter();
   filtrar();
+  syncUrl(urlSegunFiltros());
+}
+
+// Nombre de marca a dirección (/marca/victorinox-swiss-army). Es la misma cuenta que hace el servidor.
+function slugMarca(nombre) {
+  return String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' y ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function idMarcaPorSlug(slug) {
+  const m = Object.values(MARCAS).find(x => slugMarca(x.nombre) === slug);
+  return m ? Number(m.id) : null;
+}
+
+// Encabezado de la página de una marca: logo, nombre y cantidad de productos.
+function renderCabeceraMarca() {
+  const el = document.getElementById('marca-cabecera');
+  if (!el) return;
+  const m = marcaActiva !== 'todos' && MARCAS[marcaActiva];
+  if (!m) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const total = PRODUCTOS.filter(p => p.marca_id === marcaActiva).length;
+  el.innerHTML = `${m.logo_url ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="${escAttr(m.nombre)}">` : ''}
+    <div><h2>Productos ${escAttr(m.nombre)}</h2>
+    <p>${total} producto${total !== 1 ? 's' : ''} para personalizar con el logo de tu empresa.</p></div>`;
+  el.style.display = '';
 }
 
 function hayFiltrosActivos() {
@@ -3040,6 +3087,7 @@ function urlSegunFiltros() {
   if (catActiva !== 'todos' && CAT_LANDING_SLUGS[catActiva]) return '/categoria/' + CAT_LANDING_SLUGS[catActiva];
   if (occActiva !== 'todos' && OCC_LANDING_SLUGS[occActiva]) return '/ocasion/' + OCC_LANDING_SLUGS[occActiva];
   if (ecoActivo) return '/sustentable';
+  if (marcaActiva !== 'todos' && MARCAS[marcaActiva]) return '/marca/' + slugMarca(MARCAS[marcaActiva].nombre);
   return '/';
 }
 
@@ -3087,7 +3135,7 @@ function quitarFiltro(tipo) {
   else if (tipo === 'tag') tagActivo = 'todos';
   sincronizarControles();
   filtrar();
-  if (['cat', 'subcat', 'occ', 'eco'].includes(tipo)) syncUrl(urlSegunFiltros());
+  if (['cat', 'subcat', 'occ', 'eco', 'marca'].includes(tipo)) syncUrl(urlSegunFiltros());
 }
 
 function quitarTodo() {
@@ -3098,10 +3146,11 @@ function quitarTodo() {
 
 window.addEventListener('popstate', () => {
   const path = location.pathname;
-  catActiva = 'todos'; subcatActiva = 'todos'; occActiva = 'todos'; ecoActivo = false;
+  catActiva = 'todos'; subcatActiva = 'todos'; occActiva = 'todos'; ecoActivo = false; marcaActiva = 'todos';
 
   const mCat = path.match(/^\/categoria\/(.+)$/);
   const mOcc = path.match(/^\/ocasion\/(.+)$/);
+  const mMarca = path.match(/^\/marca\/(.+)$/);
 
   if (mCat) {
     const entry = Object.entries(CAT_LANDING_SLUGS).find(([, s]) => s === mCat[1]);
@@ -3111,10 +3160,14 @@ window.addEventListener('popstate', () => {
     if (entry) occActiva = entry[0];
   } else if (path === '/sustentable') {
     ecoActivo = true;
+  } else if (mMarca) {
+    const id = idMarcaPorSlug(mMarca[1]);
+    if (id) marcaActiva = id;
   }
 
   renderCatSidebar();
   renderNavMobileCats();
+  renderMarcasFilter();
   document.querySelectorAll('[data-occ]').forEach(el => {
     el.classList.toggle('active', el.dataset.occ === occActiva);
   });
@@ -3168,6 +3221,14 @@ async function init() {
     }
   } else if (window.location.pathname === '/sustentable') {
     toggleEco();
+  } else {
+    const mMarca = window.location.pathname.match(/^\/marca\/(.+)$/);
+    const id = mMarca && idMarcaPorSlug(mMarca[1]);
+    if (id) {
+      marcaActiva = id;
+      renderMarcasFilter();
+      filtrar();
+    }
   }
 }
 init();
