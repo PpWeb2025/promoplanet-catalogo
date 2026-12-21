@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { GoogleGenAI, Type } = require('@google/genai');
 const { requireAdmin } = require('../middleware/auth');
 const db = require('../db');
-const { buscarRepetidos, palabrasUsadas } = require('../lib/nombresProducto');
+const { buscarRepetidos, palabrasUsadas, palabrasPropias } = require('../lib/nombresProducto');
 
 // Tiempo máximo para leer la página del proveedor. Si no responde, se avisa en lugar de esperar sin límite.
 const TIMEOUT_PROVEEDOR_MS = 15000;
@@ -444,6 +444,55 @@ async function generarConReintento(ai, params) {
   }
 }
 
+// ── Nombre propio en la primera oración ───────────────────────────────────────
+// Regla de Gilda (21/12/2026): la descripción empieza con artículo + tipo + nuestro nombre
+// propio ("El mug térmico Torre tiene..."), nunca con el nombre del proveedor.
+// "Mug térmico Torre 600 ml" → "mug térmico Torre": sin capacidad ni medida al final y con
+// el tipo en minúscula (el nombre propio conserva su mayúscula).
+const MEDIDA_FINAL = /\s+(?:x\s*)?\d+(?:[.,]\d+)?\s*(?:ml|l|lt|lts|litros?|cc|w|mah|cm|mm|gb|oz|"|pulgadas?)\.?$/i;
+function nombreParaOracion(nombre) {
+  let n = String(nombre || '').trim();
+  while (MEDIDA_FINAL.test(n)) n = n.replace(MEDIDA_FINAL, '').trim();
+  return n ? n.charAt(0).toLowerCase() + n.slice(1) : '';
+}
+
+const normalComparar = t => sinAcentos(t).replace(/\s+/g, ' ');
+
+// Garantiza la regla aunque la IA no la cumpla o el nombre haya cambiado después
+// (por ejemplo, porque estaba repetido). Si no puede ubicar el tipo, deja la oración como está.
+function ponerNombreEnDescripcion(descripcion, nombre, nombreAnterior, marcas) {
+  const base = nombreParaOracion(nombre);
+  if (!descripcion || !base) return descripcion;
+  const lineas = String(descripcion).split('\n');
+  let primera = lineas[0];
+
+  // Si la IA escribió la oración con el nombre anterior, se reemplaza por el nuevo.
+  const anterior = nombreParaOracion(nombreAnterior);
+  if (anterior && normalComparar(anterior) !== normalComparar(base)) {
+    const i = normalComparar(primera).indexOf(normalComparar(anterior));
+    if (i >= 0) primera = primera.slice(0, i) + base + primera.slice(i + anterior.length);
+  }
+
+  if (!normalComparar(primera).includes(normalComparar(base))) {
+    const art = primera.match(/^(El|La|Los|Las)\s+/);
+    const propias = palabrasPropias(base, marcas);
+    const palabras = base.split(/\s+/);
+    const idx = palabras.findIndex(p => propias.includes(sinAcentos(p).replace(/[^a-z0-9&]/g, '')));
+    const tipo = idx > 0 ? palabras.slice(0, idx).join(' ') : '';
+    if (art && tipo) {
+      const resto = primera.slice(art[0].length);
+      const primeraPalabra = (resto.match(/^\S+/) || [''])[0];
+      if (normalComparar(resto).startsWith(normalComparar(tipo) + ' ')) {
+        primera = `${art[1]} ${base}${resto.slice(tipo.length)}`;
+      } else if (normalComparar(primeraPalabra) === normalComparar(palabras[0])) {
+        primera = `${art[1]} ${base}${resto.slice(primeraPalabra.length)}`;
+      }
+    }
+  }
+  lineas[0] = primera;
+  return lineas.join('\n');
+}
+
 // Si el nombre que propuso la IA ya lo usa otro producto (la misma palabra propia, aunque
 // cambie el tipo), le pide otro una vez con la lista de palabras que ya usa el catálogo.
 // Si sigue repetido, deja el nombre y suma un aviso para el panel.
@@ -863,7 +912,7 @@ Usá solo datos que estén escritos en la información del proveedor. Si un dato
 ## Descripción
 Objetiva y descriptiva, como un catálogo técnico, no un aviso.
 - Cada oración en su propia línea, sin líneas en blanco, sin viñetas, negritas ni emojis.
-- La primera oración empieza con artículo y el tipo de producto ("El termo...", "La mochila...", "Los auriculares..."), nunca con "Este", "Esta" ni con un nombre de fantasía.
+- La primera oración empieza con artículo + tipo de producto + el nombre propio que elegiste en "nombre", sin la capacidad ni la medida: si el nombre es "Mug térmico Torre 600 ml", empieza "El mug térmico Torre tiene..."; si es "Botella Marea", "La botella Marea es...". Nunca con el nombre del proveedor, nunca con "Este" o "Esta".
 - Una idea por oración, en este orden y salteando lo que no tenga datos: qué es y su material principal; capacidad, medidas y datos técnicos (potencia, autonomía, conexión, horas que mantiene la temperatura, hojas y gramaje, talles); diseño y partes (tapa, cierres, bolsillos, asas, ruedas); qué incluye; certificaciones (I.N.A.L., libre de BPA); presentación (caja de regalo, estuche, bolsa), solo si el proveedor la informa.
 - De 3 a 6 oraciones según los datos: mejor 3 con datos reales que 6 con relleno. Números completos, con su unidad, tal como los da el proveedor.
 - Opcional, una última oración de uso concreto, que empiece con "Es apropiado para", "Es ideal para" o "Se puede usar para": una actividad real (tomar notas en una reunión, llevar el almuerzo a la oficina) y, si encaja, kits de bienvenida, reconocimientos o fechas especiales. Omitila si sería obvia o inventada.
@@ -871,18 +920,18 @@ Objetiva y descriptiva, como un catálogo técnico, no un aviso.
 - Ecológico: solo si el material principal lo es según el proveedor (bambú, corcho, RPET, algodón reciclado u orgánico, papel reciclado, fibra de trigo o de maíz, PLA). Se dice en pocas palabras dentro de la misma oración ("tapa de bambú, un material renovable") y solo de la parte que lo tiene. "Reciclable", "reutilizable" o una caja kraft no hacen ecológico al producto.
 
 Ejemplos de estilo (imitá el tono y el orden, no el contenido):
-El mate tiene doble pared de acero inoxidable, con interior AISI 304 y exterior con acabado mate.
+El mate Ceibo tiene doble pared de acero inoxidable, con interior AISI 304 y exterior con acabado mate.
 Tiene una capacidad de 300 ml.
 Incluye una bombilla de acero inoxidable de 18 cm, desarmable para facilitar la limpieza.
 Cuenta con la aprobación del I.N.A.L.
 Se entrega en un estuche de cartulina kraft.
 
-El cuaderno tiene formato A5 y tapa de fibra de maíz, un material de origen vegetal.
+El cuaderno Korn tiene formato A5 y tapa de fibra de maíz, un material de origen vegetal.
 Tiene 80 hojas rayadas de 80 g de papel 100 % reciclado.
 Incluye cinta señaladora y elástico de cierre.
 Es apropiado para tomar notas en reuniones y capacitaciones, y para kits de bienvenida.
 
-El carry on es una valija de cabina rígida de ABS y poliéster 210D, con capacidad de 34 litros.
+El carry on Mou es una valija de cabina rígida de ABS y poliéster 210D, con capacidad de 34 litros.
 Tiene ocho ruedas dobles con giro de 360° y un mango telescópico extensible hasta 48 cm.
 El interior tiene dos compartimentos con cierre y elásticos ajustables.
 Incluye un candado de combinación.
@@ -949,8 +998,9 @@ ${contenidoFuente}
       const encontrada = buscarMarcaEnArchivos(contenidoFuente, marcas);
       if (encontrada) { json.marca = encontrada.nombre; json.marca_id = encontrada.id; }
     }
+    const nombrePropuesto = json.nombre;
     await evitarNombreRepetido(ai, json, marcas, avisos);
-    json.descripcion = limpiarDescripcion(json.descripcion);
+    json.descripcion = ponerNombreEnDescripcion(limpiarDescripcion(json.descripcion), json.nombre, nombrePropuesto, marcas);
     json.colores = coloresDeVariantes(contenidoFuente) || formatearColores(json.colores);
     await resolverCategoria(ai, json);
     validarBadges(json, contenidoFuente);
@@ -1036,6 +1086,7 @@ Respondé SOLO con el JSON, sin texto adicional.`;
 router._prueba = {
   limpiarTextoPegado, datosClaveDePagina, detectarProveedor, leerNumeroPrecio, calcularPrecioGuia,
   formatearColores, coloresDeVariantes, limpiarDescripcion, validarBadges,
+  nombreParaOracion, ponerNombreEnDescripcion,
 };
 
 module.exports = router;
