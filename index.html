@@ -2934,16 +2934,16 @@ function idMarcaPorSlug(slug) {
   return m ? Number(m.id) : null;
 }
 
-// Encabezado de la página de una marca: logo, nombre y cantidad de productos.
+// Encabezado de la página de una marca: por ahora solo el logo (Gilda, 20/12), hasta que haya un banner por marca.
+// Si la marca no tiene logo cargado, se muestra el nombre.
 function renderCabeceraMarca() {
   const el = document.getElementById('marca-cabecera');
   if (!el) return;
   const m = marcaActiva !== 'todos' && MARCAS[marcaActiva];
   if (!m) { el.style.display = 'none'; el.innerHTML = ''; return; }
-  const total = PRODUCTOS.filter(p => p.marca_id === marcaActiva).length;
-  el.innerHTML = `${m.logo_url ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="${escAttr(m.nombre)}">` : ''}
-    <div><h2>Productos ${escAttr(m.nombre)}</h2>
-    <p>${total} producto${total !== 1 ? 's' : ''} para personalizar con el logo de tu empresa.</p></div>`;
+  el.innerHTML = m.logo_url
+    ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="${escAttr(m.nombre)}">`
+    : `<h2>${escAttr(m.nombre)}</h2>`;
   el.style.display = '';
 }
 
