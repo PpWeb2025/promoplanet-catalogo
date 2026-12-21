@@ -257,6 +257,8 @@
   .prop-saludo { font-size: 13px; line-height: 1.25; color: #333; }
   .prop-apertura { text-align: center; font-size: 13px; margin: 4px 0 6px; color: #333; }
 
+  .prop-category-heading { margin: 24px 28px 8px; padding: 0 0 6px; color: #003471; font-size: 16px; font-weight: 700; border-bottom: 2px solid #00A8B4; page-break-after: avoid; break-after: avoid; }
+
   .prop-product-card { margin: 10px 28px 24px; border: 1px solid #e2e6ea; border-radius: 8px; padding: 20px; overflow: hidden; page-break-inside: avoid; break-inside: avoid; }
   /* Tarjeta: dos columnas */
   .prop-card-inner { display: flex; flex-direction: row; gap: 20px; align-items: flex-start; }
@@ -479,6 +481,7 @@
           <div class="card-title" style="margin-bottom:0;border:none;padding:0">Productos de la propuesta</div>
           <div class="productos-header-der">
             <span class="productos-count" id="prod-count"></span>
+            <button type="button" class="btn-manual" onclick="ordenarProductosPorCategoriaYPrecio()" title="Agrupa por categoría y ordena por el precio unitario de la primera cantidad">↕ Ordenar por categoría y precio</button>
             <button type="button" class="btn-manual" onclick="abrirModalManual()" title="Agrega un producto que no está en el catálogo y no se publica en la web">+ Agregar producto manual</button>
           </div>
         </div>
@@ -635,6 +638,8 @@ const FOTOS_CATALOGO = new Map();
       productos.forEach(p => {
         const c = porId.get(String(p.id));
         if (!c) return;
+        p.categoria = c.categoria || p.categoria || '';
+        p.subcategoria = c.subcategoria || p.subcategoria || '';
         // Datos técnicos vigentes del catálogo (también para propuestas ya guardadas)
         p.material = c.material || '';
         p.medidas  = c.medidas  || '';
@@ -974,6 +979,48 @@ function renderProductos() {
       </div>
     </div>`;
   }).join('');
+}
+
+const NOMBRES_CATEGORIA = {
+  bienestar: 'Bienestar y Autocuidado',
+  bolsos_mochilas: 'Bolsos y Mochilas',
+  drinkware: 'Drinkware',
+  escritorio: 'Escritorio y Oficina',
+  escritura: 'Escritura',
+  hogar: 'Hogar y Cocina',
+  indumentaria: 'Indumentaria Corporativa',
+  llaveros: 'Llaveros y Accesorios',
+  outdoors: 'Outdoors y Fitness',
+  packaging: 'Packaging y Presentación',
+  tecnologia: 'Tecnología',
+};
+
+function categoriaProducto(p) {
+  const id = String(p.categoria || '').trim();
+  return { id, nombre: NOMBRES_CATEGORIA[id] || (id ? id : 'Productos manuales') };
+}
+
+function primerPrecioProducto(p) {
+  const primerTramo = (Array.isArray(p.tramos) && p.tramos.length) ? p.tramos[0] : p;
+  const valor = String(primerTramo.precioUnitario ?? '').trim();
+  if (!valor) return Number.POSITIVE_INFINITY;
+  const precio = Number(valor.replace(',', '.'));
+  return Number.isFinite(precio) ? precio : Number.POSITIVE_INFINITY;
+}
+
+function ordenarProductosPorCategoriaYPrecio() {
+  productos = productos
+    .map((producto, indiceOriginal) => ({ producto, indiceOriginal, categoria: categoriaProducto(producto) }))
+    .sort((a, b) => {
+      const porCategoria = a.categoria.nombre.localeCompare(b.categoria.nombre, 'es', { sensitivity: 'base' });
+      if (porCategoria) return porCategoria;
+      const porPrecio = primerPrecioProducto(a.producto) - primerPrecioProducto(b.producto);
+      if (porPrecio) return porPrecio;
+      return a.indiceOriginal - b.indiceOriginal;
+    })
+    .map(item => item.producto);
+  renderProductos();
+  actualizarAcciones();
 }
 
 function tramosHtml(i) {
@@ -1331,7 +1378,13 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
 
   // ── Sección de productos: header una sola vez, todos los productos fluyen ──
   let prodHtml = '';
+  let categoriaAnterior = null;
   productos.forEach(p => {
+    const categoriaActual = categoriaProducto(p);
+    if (categoriaActual.nombre !== categoriaAnterior) {
+      prodHtml += `<h2 class="prop-category-heading">${escHtml(categoriaActual.nombre)}</h2>`;
+      categoriaAnterior = categoriaActual.nombre;
+    }
     const src = (p.foto && imageCache[p.foto]) || (p.foto ? imgSrc(p.foto) : null);
     const imgHtml = src
       ? `<img src="${src}" alt="${p.nombre}">`
