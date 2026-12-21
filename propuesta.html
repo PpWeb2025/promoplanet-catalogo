@@ -481,7 +481,7 @@
           <div class="card-title" style="margin-bottom:0;border:none;padding:0">Productos de la propuesta</div>
           <div class="productos-header-der">
             <span class="productos-count" id="prod-count"></span>
-            <button type="button" class="btn-manual" onclick="ordenarProductosPorCategoriaYPrecio()" title="Agrupa por categoría y ordena por el precio unitario de la primera cantidad">↕ Ordenar por categoría y precio</button>
+            <button type="button" class="btn-manual" onclick="ordenarProductosPorCategoriaYPrecio()" title="Agrupa por categoría y subcategoría, y ordena cada grupo por el precio unitario de la primera cantidad">↕ Ordenar por categoría, subcategoría y precio</button>
             <button type="button" class="btn-manual" onclick="abrirModalManual()" title="Agrega un producto que no está en el catálogo y no se publica en la web">+ Agregar producto manual</button>
           </div>
         </div>
@@ -1000,6 +1000,10 @@ function categoriaProducto(p) {
   return { id, nombre: NOMBRES_CATEGORIA[id] || (id ? id : 'Productos manuales') };
 }
 
+function subcategoriaProducto(p) {
+  return String(p.subcategoria || '').trim();
+}
+
 function primerPrecioProducto(p) {
   const primerTramo = (Array.isArray(p.tramos) && p.tramos.length) ? p.tramos[0] : p;
   const valor = String(primerTramo.precioUnitario ?? '').trim();
@@ -1010,10 +1014,12 @@ function primerPrecioProducto(p) {
 
 function ordenarProductosPorCategoriaYPrecio() {
   productos = productos
-    .map((producto, indiceOriginal) => ({ producto, indiceOriginal, categoria: categoriaProducto(producto) }))
+    .map((producto, indiceOriginal) => ({ producto, indiceOriginal, categoria: categoriaProducto(producto), subcategoria: subcategoriaProducto(producto) }))
     .sort((a, b) => {
       const porCategoria = a.categoria.nombre.localeCompare(b.categoria.nombre, 'es', { sensitivity: 'base' });
       if (porCategoria) return porCategoria;
+      const porSubcategoria = a.subcategoria.localeCompare(b.subcategoria, 'es', { sensitivity: 'base' });
+      if (porSubcategoria) return porSubcategoria;
       const porPrecio = primerPrecioProducto(a.producto) - primerPrecioProducto(b.producto);
       if (porPrecio) return porPrecio;
       return a.indiceOriginal - b.indiceOriginal;
@@ -1378,12 +1384,15 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
 
   // ── Sección de productos: header una sola vez, todos los productos fluyen ──
   let prodHtml = '';
-  let categoriaAnterior = null;
+  let grupoAnterior = null;
   productos.forEach(p => {
     const categoriaActual = categoriaProducto(p);
-    if (categoriaActual.nombre !== categoriaAnterior) {
-      prodHtml += `<h2 class="prop-category-heading">${escHtml(categoriaActual.nombre)}</h2>`;
-      categoriaAnterior = categoriaActual.nombre;
+    const subcategoriaActual = subcategoriaProducto(p);
+    const grupoActual = `${categoriaActual.id}\u0000${subcategoriaActual}`;
+    if (grupoActual !== grupoAnterior) {
+      const tituloGrupo = subcategoriaActual ? `${categoriaActual.nombre} — ${subcategoriaActual}` : categoriaActual.nombre;
+      prodHtml += `<h2 class="prop-category-heading">${escHtml(tituloGrupo)}</h2>`;
+      grupoAnterior = grupoActual;
     }
     const src = (p.foto && imageCache[p.foto]) || (p.foto ? imgSrc(p.foto) : null);
     const imgHtml = src
