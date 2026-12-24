@@ -2487,12 +2487,61 @@ function initCardSwipes(lista) {
 // ============================================================
 // SELECCIÓN / PRESUPUESTO
 // ============================================================
+// Mi cotización queda guardada en el navegador del visitante (sin ingresar ni dar el mail):
+// si cierra o recarga la página, al volver encuentra los mismos productos y cantidades.
+// Solo se guardan el id y la cantidad; se borra al enviar la solicitud o a los 30 días.
+const COTIZACION_KEY = 'pp_mi_cotizacion';
+const COTIZACION_DIAS = 30;
+
+function guardarCotizacion() {
+  try {
+    if (!seleccion.length) { localStorage.removeItem(COTIZACION_KEY); return; }
+    localStorage.setItem(COTIZACION_KEY, JSON.stringify({
+      guardada: Date.now(),
+      items: seleccion.map(p => ({ id: p.id, cantidad: p.cantidadConsulta })),
+    }));
+  } catch (e) { /* navegador sin espacio o en modo privado: se sigue sin guardar */ }
+}
+
+// Se llama al cargar el catálogo. Los productos que ya no están publicados se descartan.
+function recuperarCotizacion() {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(COTIZACION_KEY) || 'null');
+    if (!guardado || !Array.isArray(guardado.items)) return 0;
+    if (Date.now() - (guardado.guardada || 0) > COTIZACION_DIAS * 86400000) {
+      localStorage.removeItem(COTIZACION_KEY);
+      return 0;
+    }
+    seleccion = guardado.items
+      .map(it => {
+        const p = PRODUCTOS.find(x => x.id === it.id);
+        return p ? { ...p, cantidadConsulta: Number(it.cantidad) || p.minimo } : null;
+      })
+      .filter(Boolean);
+    guardarCotizacion();
+    return seleccion.length;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function vaciarCotizacion() {
+  seleccion = [];
+  guardarCotizacion();
+  actualizarPresupBtn();
+  document.querySelectorAll('[id^="btn-add-"].added').forEach(btn => {
+    btn.textContent = '+ Cotizar';
+    btn.classList.remove('added');
+  });
+}
+
 function agregarProducto(id) {
   const p = PRODUCTOS.find(x => x.id === id);
   if (!p) return;
   if (!seleccion.find(s => s.id === id)) {
     seleccion.push({ ...p, cantidadConsulta: p.minimo });
   }
+  guardarCotizacion();
   actualizarPresupBtn();
   showToast(`"${p.nombre}" agregado a tu cotización`);
   const btn = document.getElementById(`btn-add-${id}`);
@@ -2512,6 +2561,7 @@ function actualizarPresupBtn() {
 
 function quitarDeSeleccion(id) {
   seleccion = seleccion.filter(s => s.id !== id);
+  guardarCotizacion();
   actualizarPresupBtn();
   renderSeleccionModal();
   const btn = document.getElementById(`btn-add-${id}`);
@@ -2539,6 +2589,7 @@ function renderSeleccionModal() {
 function actualizarCantidad(id, val) {
   const s = seleccion.find(x => x.id === id);
   if (s) s.cantidadConsulta = parseInt(val) || 1;
+  guardarCotizacion();
 }
 
 // ============================================================
@@ -2727,6 +2778,7 @@ async function enviarConsulta() {
       return;
     }
     cerrarConsulta();
+    vaciarCotizacion();
     showToast('¡Solicitud enviada! Te respondemos en 24 a 48 hs.');
   } catch {
     mostrarAvisoConsulta('Error de conexión. Revisá tu internet e intentá de nuevo, o escribinos a hola@promoplanet.ar', true);
@@ -3188,6 +3240,11 @@ async function init() {
   } catch {
     PRODUCTOS = [];
     MARCAS = {};
+  }
+  const recuperados = recuperarCotizacion();
+  if (recuperados) {
+    actualizarPresupBtn();
+    showToast(`Tu cotización sigue guardada: ${recuperados} producto${recuperados !== 1 ? 's' : ''}`);
   }
   renderCatSidebar();
   renderNavMobileCats();
