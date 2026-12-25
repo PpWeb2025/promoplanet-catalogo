@@ -611,7 +611,7 @@ const STATIC_ALLOWED_FILES = new Set([
   '/mariposa-blanca.svg',
   '/badges.js',
 ]);
-const STATIC_ALLOWED_DIRS = ['/firma/', '/logos-clientes/'];
+const STATIC_ALLOWED_DIRS = ['/firma/', '/logos-clientes/', '/banners-marcas/'];
 
 // Herramientas internas: se pueden abrir, pero no deben aparecer en Google.
 // No se bloquean en robots.txt a propósito: Google tiene que poder rastrearlas para ver el noindex.

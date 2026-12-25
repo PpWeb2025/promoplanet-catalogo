@@ -466,6 +466,9 @@
   .marca-cabecera img { max-height: 44px; max-width: 120px; object-fit: contain; flex-shrink: 0; }
   .marca-cabecera h2 { font-family: 'DM Sans', sans-serif; font-size: 1.05rem; font-weight: 700; color: var(--azul); margin: 0 0 0.15rem; }
   .marca-cabecera p { font-size: 0.82rem; color: var(--texto-suave); margin: 0; }
+  .marca-cabecera.con-banner { display: block; padding: 0; border: none; background: none; }
+  .marca-cabecera.con-banner picture { display: block; }
+  .marca-cabecera .marca-banner, .marca-cabecera.con-banner img { display: block; width: 100%; height: auto; max-width: none; max-height: none; border-radius: 12px; }
   .mp-marca-ver { font-size: 0.78rem; color: var(--celeste); text-decoration: underline; margin-left: 4px; }
   .marca-tile img { max-width: 100%; max-height: 32px; object-fit: contain; filter: grayscale(1); opacity: 0.6; transition: filter 0.2s, opacity 0.2s; }
   .marca-tile:hover img, .marca-tile:focus-visible img { filter: none; opacity: 1; }
@@ -909,8 +912,8 @@
     .marcas-carrusel { padding: 0.1rem 2rem; }
     .marca-tile { flex: 0 0 96px; height: 46px; padding: 0.35rem 0.6rem; }
     .marca-tile img { max-height: 26px; }
-    .marca-cabecera { gap: 0.75rem; padding: 0.7rem 0.85rem; }
-    .marca-cabecera img { max-height: 34px; max-width: 90px; }
+    .marca-cabecera:not(.con-banner) { gap: 0.75rem; padding: 0.7rem 0.85rem; }
+    .marca-cabecera:not(.con-banner) img { max-height: 34px; max-width: 90px; }
     .marca-cabecera h2 { font-size: 0.98rem; }
     .marcas-flecha { width: 26px; height: 26px; font-size: 1rem; }
     .marcas-flecha.izq { left: 0.3rem; }
@@ -3032,6 +3035,10 @@ function setMarca(id) {
 }
 
 // Nombre de marca a dirección (/marca/victorinox-swiss-army). Es la misma cuenta que hace el servidor.
+// Marcas con banner en /banners-marcas/slug-compu.webp (1640x410) y slug-celular.webp (1080x540).
+// Las demás muestran el logo.
+const MARCAS_CON_BANNER = new Set(['bagsmart']);
+
 function slugMarca(nombre) {
   return String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/&/g, ' y ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -3049,9 +3056,20 @@ function renderCabeceraMarca() {
   if (!el) return;
   const m = marcaActiva !== 'todos' && MARCAS[marcaActiva];
   if (!m) { el.style.display = 'none'; el.innerHTML = ''; return; }
-  el.innerHTML = m.logo_url
-    ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="${escAttr(m.nombre)}">`
-    : `<h2>${escAttr(m.nombre)}</h2>`;
+  const slug = slugMarca(m.nombre);
+  if (MARCAS_CON_BANNER.has(slug)) {
+    // Banner propio de la marca: una imagen para compu (4:1) y otra para celular (2:1).
+    el.classList.add('con-banner');
+    el.innerHTML = `<picture>
+      <source media="(max-width: 600px)" srcset="/banners-marcas/${slug}-celular.webp">
+      <img class="marca-banner" src="/banners-marcas/${slug}-compu.webp" alt="${escAttr(m.nombre)}" width="1640" height="410">
+    </picture>`;
+  } else {
+    el.classList.remove('con-banner');
+    el.innerHTML = m.logo_url
+      ? `<img src="${escAttr(logoSrc(m.logo_url))}" alt="${escAttr(m.nombre)}">`
+      : `<h2>${escAttr(m.nombre)}</h2>`;
+  }
   el.style.display = '';
 }
 
