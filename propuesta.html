@@ -137,6 +137,10 @@
   }
   .btn-manual:hover { border-style: solid; background: var(--celeste); color: var(--blanco); }
   .productos-header-der { display: flex; align-items: center; gap: 0.75rem; }
+  .cat-manual { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 2px; font-size: .75rem; color: #555; }
+  .cat-manual select { font: inherit; font-size: .78rem; padding: 3px 6px; border: 1px solid #ccd; border-radius: 6px; background: #fff; max-width: 220px; }
+  .cat-manual.falta select:first-of-type { border-color: #c0392b; }
+  .modal-manual-caja select { width: 100%; padding: 8px 10px; border: 1px solid #ccd; border-radius: 8px; font: inherit; margin-bottom: 12px; background: #fff; }
   .tag-manual {
     display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px;
     background: #fff4d6; color: #8a6100; font-size: 0.68rem; font-weight: 700;
@@ -669,6 +673,7 @@ const FOTOS_CATALOGO = new Map();
     } catch(e) {}
   }
   document.getElementById('chk-total').checked = !!(savedPropuesta && savedPropuesta.cliente_form && savedPropuesta.cliente_form.incluir_total);
+  agruparPorCategoria = !!(savedPropuesta && savedPropuesta.cliente_form && savedPropuesta.cliente_form.agrupar_por_categoria);
   renderProductos();
   actualizarAcciones();
 })();
@@ -707,6 +712,7 @@ async function initVistaCliente() {
   productos = (data.productos || []).map(normalizarProducto);
   setClienteForm(data.cliente_form || {});
   document.getElementById('chk-total').checked = !!(data.cliente_form && data.cliente_form.incluir_total);
+  agruparPorCategoria = !!(data.cliente_form && data.cliente_form.agrupar_por_categoria);
   FECHA_DOC = data.fecha_envio ? new Date(data.fecha_envio) : null;
   document.title = `Presupuesto N.º ${data.propuesta_id} — PromoPlanet`;
   await mostrarPropuesta();
@@ -959,7 +965,7 @@ function renderProductos() {
         <div class="producto-info" style="flex:1">
           <div class="producto-nombre">${p.nombre}</div>
           ${p.codigo ? `<div class="producto-codigo">Cód. ${p.codigo}</div>` : ''}
-          ${p.manual ? `<div class="producto-codigo"><span class="tag-manual">Solo en esta propuesta</span></div>` : ''}
+          ${p.manual ? `<div class="producto-codigo"><span class="tag-manual">Solo en esta propuesta</span></div>${categoriaManualHtml(p, i)}` : ''}
           <div class="fotos-linea">
             <button type="button" class="btn-fotos" onclick="abrirModalFotos(${i})" title="Cambiar las fotos de este producto solo en esta propuesta">🖼 Cambiar fotos</button>
             ${p.fotos_propias && !p.manual ? `<span class="tag-fotos-propias">Fotos propias de esta propuesta</span>` : ''}
@@ -995,9 +1001,68 @@ const NOMBRES_CATEGORIA = {
   tecnologia: 'Tecnología',
 };
 
+// Subcategorías del catálogo (las mismas que en index.html, admin.html y server/routes/ia.js).
+const SUBCATEGORIAS_PROP = {
+  bolsos_mochilas: ['Bolsos','Maletines y portfolios','Materas y bolsos materos','Mochilas','Necessaires y accesorios','Tote bags y bolsas','Valijas y carry on'],
+  drinkware:       ['Botellas estándar','Botellas térmicas','Jarros y mugs','Mates y accesorios','Termos','Vasos reutilizables'],
+  escritorio:      ['Cuadernos y agendas','Organizadores'],
+  escritura:       ['Bolígrafos ecológicos','Bolígrafos metálicos','Bolígrafos plásticos','Escritura fina','Lápices','Marcadores y resaltadores'],
+  indumentaria:    ['Abrigos','Delantales y pecheras','Gorras','Remeras y chombas'],
+  llaveros:        ['Llaveros ecológicos','Llaveros plásticos','Llaveros metálicos','Llaveros multipropósito'],
+  outdoors:        ['Camping','Gastronomía','Paraguas','Cooler y loncheras'],
+  bienestar:       ['Cuidado personal','Ambientación'],
+  packaging:       ['Bolsas','Cajas'],
+  tecnologia:      ['Accesorios de escritorio','Accesorios para celular','Audio','Carga y conectividad'],
+  hogar:           ['Accesorios de cocina','Loncheras','Sets de vino y accesorios','Decoración'],
+};
+
+// Los títulos de grupo salen en el documento solo después de "Ordenar por categoría…".
+// Se guarda con la propuesta (en cliente_form) para que el cliente la vea igual.
+let agruparPorCategoria = false;
+
 function categoriaProducto(p) {
   const id = String(p.categoria || '').trim();
-  return { id, nombre: NOMBRES_CATEGORIA[id] || (id ? id : 'Productos manuales') };
+  // Un producto sin categoría (por ejemplo, uno manual cargado antes de este cambio) va al final, en "Otros productos".
+  return { id, nombre: NOMBRES_CATEGORIA[id] || 'Otros productos', sinCategoria: !NOMBRES_CATEGORIA[id] };
+}
+
+function opcionesCategoria(sel) {
+  return `<option value="">Elegí la categoría…</option>` +
+    Object.entries(NOMBRES_CATEGORIA)
+      .sort((a, b) => a[1].localeCompare(b[1], 'es'))
+      .map(([id, nombre]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${escHtml(nombre)}</option>`).join('');
+}
+
+function opcionesSubcategoria(cat, sel) {
+  const lista = SUBCATEGORIAS_PROP[cat] || [];
+  return `<option value="">${lista.length ? 'Subcategoría (opcional)' : 'Sin subcategorías'}</option>` +
+    lista.map(n => `<option value="${escHtml(n)}"${n === sel ? ' selected' : ''}>${escHtml(n)}</option>`).join('');
+}
+
+// Selectores de categoría en la fila de un producto manual, para ubicarlo igual que uno del catálogo.
+function categoriaManualHtml(p, i) {
+  const cat = String(p.categoria || '');
+  return `<div class="cat-manual${cat ? '' : ' falta'}">
+    <span>Categoría:</span>
+    <select onchange="cambiarCategoriaManual(${i}, this.value)" aria-label="Categoría del producto">${opcionesCategoria(cat)}</select>
+    <select onchange="cambiarSubcategoriaManual(${i}, this.value)" aria-label="Subcategoría del producto"${cat ? '' : ' disabled'}>${opcionesSubcategoria(cat, p.subcategoria || '')}</select>
+  </div>`;
+}
+
+function cambiarCategoriaManual(i, cat) {
+  const p = productos[i];
+  if (!p) return;
+  p.categoria = cat;
+  p.subcategoria = '';
+  if (agruparPorCategoria) ordenarProductosPorCategoriaYPrecio();
+  else renderProductos();
+}
+
+function cambiarSubcategoriaManual(i, sub) {
+  const p = productos[i];
+  if (!p) return;
+  p.subcategoria = sub;
+  if (agruparPorCategoria) ordenarProductosPorCategoriaYPrecio();
 }
 
 function subcategoriaProducto(p) {
@@ -1016,6 +1081,7 @@ function ordenarProductosPorCategoriaYPrecio() {
   productos = productos
     .map((producto, indiceOriginal) => ({ producto, indiceOriginal, categoria: categoriaProducto(producto), subcategoria: subcategoriaProducto(producto) }))
     .sort((a, b) => {
+      if (a.categoria.sinCategoria !== b.categoria.sinCategoria) return a.categoria.sinCategoria ? 1 : -1;
       const porCategoria = a.categoria.nombre.localeCompare(b.categoria.nombre, 'es', { sensitivity: 'base' });
       if (porCategoria) return porCategoria;
       const porSubcategoria = a.subcategoria.localeCompare(b.subcategoria, 'es', { sensitivity: 'base' });
@@ -1025,6 +1091,7 @@ function ordenarProductosPorCategoriaYPrecio() {
       return a.indiceOriginal - b.indiceOriginal;
     })
     .map(item => item.producto);
+  agruparPorCategoria = true;
   renderProductos();
   actualizarAcciones();
 }
@@ -1229,7 +1296,7 @@ async function guardarPropuesta() {
 
   const payload = {
     cliente_id:   clienteId || null,
-    cliente_form: { ...leerClienteForm(), incluir_total: document.getElementById('chk-total').checked },
+    cliente_form: { ...leerClienteForm(), incluir_total: document.getElementById('chk-total').checked, agrupar_por_categoria: agruparPorCategoria },
     productos:    productos,
   };
 
@@ -1389,7 +1456,7 @@ function buildDoc(imageCache = {}, logoSrc = 'logo-pp-color.svg', thumbCache = {
     const categoriaActual = categoriaProducto(p);
     const subcategoriaActual = subcategoriaProducto(p);
     const grupoActual = `${categoriaActual.id}\u0000${subcategoriaActual}`;
-    if (grupoActual !== grupoAnterior) {
+    if (agruparPorCategoria && grupoActual !== grupoAnterior) {
       const tituloGrupo = subcategoriaActual ? `${categoriaActual.nombre} — ${subcategoriaActual}` : categoriaActual.nombre;
       prodHtml += `<h2 class="prop-category-heading">${escHtml(tituloGrupo)}</h2>`;
       grupoAnterior = grupoActual;
@@ -1862,6 +1929,9 @@ function abrirModalManual() {
   manualFotoId = null;
   manualOcupado = false;
   ['man-nombre', 'man-codigo', 'man-fuente', 'man-desc'].forEach(id => { manEl(id).value = ''; });
+  manEl('man-categoria').innerHTML = opcionesCategoria('');
+  manEl('man-subcategoria').innerHTML = opcionesSubcategoria('', '');
+  manEl('man-subcategoria').disabled = true;
   manEl('man-foto-input').value = '';
   manEl('man-foto-prev').innerHTML = '';
   manEl('man-foto-estado').textContent = '';
@@ -1956,6 +2026,12 @@ async function generarDescripcionManual() {
     const data = await res.json();
     manEl('man-desc').value = data.descripcion || '';
     if (!manEl('man-nombre').value.trim() && data.nombre) manEl('man-nombre').value = data.nombre;
+    // Si la IA reconoce la categoría, se completa sola (se puede cambiar).
+    if (!manEl('man-categoria').value && data.categoria && NOMBRES_CATEGORIA[data.categoria]) {
+      manEl('man-categoria').value = data.categoria;
+      manEl('man-subcategoria').innerHTML = opcionesSubcategoria(data.categoria, data.subcategoria || '');
+      manEl('man-subcategoria').disabled = false;
+    }
     estado.textContent = 'Listo. Revisá y corregí el texto si hace falta.';
   } catch (e) {
     estado.textContent = '';
@@ -1973,9 +2049,17 @@ function agregarProductoManual() {
     manEl('man-nombre').focus();
     return;
   }
+  const categoria = manEl('man-categoria').value;
+  if (!categoria) {
+    manMostrarError('Elegí la categoría, así el producto se ordena junto con los del catálogo.');
+    manEl('man-categoria').focus();
+    return;
+  }
   const p = {
     id:             'manual-' + Date.now(),
     manual:         true,
+    categoria:      categoria,
+    subcategoria:   manEl('man-subcategoria').value || '',
     nombre:         escHtml(nombre),
     codigo:         escHtml(manEl('man-codigo').value.trim()),
     descripcion:    manEl('man-desc').value.trim(),
@@ -1992,9 +2076,10 @@ function agregarProductoManual() {
   normalizarProducto(p);
   productos.push(p);
   cerrarModalManual();
-  renderProductos();
-  actualizarAcciones();
-  const fila = document.getElementById(`prod-row-${productos.length - 1}`);
+  // Si la propuesta ya está ordenada por categoría, el producto nuevo va directo a su lugar.
+  if (agruparPorCategoria) ordenarProductosPorCategoriaYPrecio();
+  else { renderProductos(); actualizarAcciones(); }
+  const fila = document.getElementById(`prod-row-${productos.indexOf(p)}`);
   if (fila) {
     fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
     const campoImp = fila.querySelector('.tramo-row input');
@@ -2011,6 +2096,12 @@ function agregarProductoManual() {
 
     <label for="man-nombre">Nombre *</label>
     <input id="man-nombre" type="text" autocomplete="off">
+
+    <label for="man-categoria">Categoría *</label>
+    <select id="man-categoria" onchange="manEl('man-subcategoria').innerHTML = opcionesSubcategoria(this.value, ''); manEl('man-subcategoria').disabled = !this.value"></select>
+    <label for="man-subcategoria">Subcategoría</label>
+    <select id="man-subcategoria" disabled></select>
+    <p class="man-ayuda">Con la categoría, al ordenar la propuesta queda en su grupo y por precio, igual que un producto del catálogo.</p>
 
     <label for="man-codigo">Código (opcional)</label>
     <input id="man-codigo" type="text" autocomplete="off">

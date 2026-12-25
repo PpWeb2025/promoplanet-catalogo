@@ -512,17 +512,26 @@ function slugMarca(nombre) {
     .toLowerCase().replace(/&/g, ' y ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+// Marca cargada con el nombre mal escrito ("Klean Kanteer"); cuando se corrija en el admin, la dirección vieja lleva a la nueva.
+const MARCAS_RENOMBRADAS = { 'klean-kanteer': 'klean-kanteen' };
+
 // Página por marca (/marca/stanley): los productos publicados de esa marca, con título y texto propios para Google.
 app.get('/marca/:slug', async (req, res) => {
   let marca;
+  let marcas = [];
   try {
-    const marcas = await getMarcas();
+    marcas = await getMarcas();
     marca = marcas.find(m => slugMarca(m.nombre) === req.params.slug);
   } catch (err) {
     console.error('Marca landing error:', err);
     return render503(res);
   }
-  if (!marca) return render404(res);
+  if (!marca) {
+    // Direcciones viejas de marcas a las que se les corrigió el nombre: llevan a la nueva, si ya existe.
+    const nueva = MARCAS_RENOMBRADAS[req.params.slug];
+    if (nueva && marcas.some(m => slugMarca(m.nombre) === nueva)) return res.redirect(301, `/marca/${nueva}`);
+    return render404(res);
+  }
   // Una marca sin productos publicados no tiene página (evita páginas vacías en Google).
   try {
     const publicados = await getProductos({ soloPublicados: true });
