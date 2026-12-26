@@ -3040,6 +3040,8 @@ function setMarca(id) {
 // Marcas con banner en /banners-marcas/slug-compu.webp (1640x410) y slug-celular.webp (1080x540).
 // Las demás muestran el logo.
 const MARCAS_CON_BANNER = new Set(['bagsmart', 'bubba', 'cardon']);
+// Si se reemplaza el banner de una marca, subir su versión para que nadie vea el anterior guardado.
+const BANNER_VERSION = { cardon: 2 };
 
 function slugMarca(nombre) {
   return String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -3062,9 +3064,10 @@ function renderCabeceraMarca() {
   if (MARCAS_CON_BANNER.has(slug)) {
     // Banner propio de la marca: una imagen para compu (4:1) y otra para celular (2:1).
     el.classList.add('con-banner');
+    const vb = BANNER_VERSION[slug] ? `?v=${BANNER_VERSION[slug]}` : '';
     el.innerHTML = `<picture>
-      <source media="(max-width: 600px)" srcset="/banners-marcas/${slug}-celular.webp">
-      <img class="marca-banner" src="/banners-marcas/${slug}-compu.webp" alt="${escAttr(m.nombre)}" width="1640" height="410">
+      <source media="(max-width: 600px)" srcset="/banners-marcas/${slug}-celular.webp${vb}">
+      <img class="marca-banner" src="/banners-marcas/${slug}-compu.webp${vb}" alt="${escAttr(m.nombre)}" width="1640" height="410">
     </picture>`;
   } else {
     el.classList.remove('con-banner');
