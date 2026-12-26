@@ -3041,7 +3041,7 @@ function setMarca(id) {
 // Las demás muestran el logo.
 const MARCAS_CON_BANNER = new Set(['bagsmart', 'bubba', 'cardon']);
 // Si se reemplaza el banner de una marca, subir su versión para que nadie vea el anterior guardado.
-const BANNER_VERSION = { cardon: 2 };
+const BANNER_VERSION = { cardon: 3 };
 
 function slugMarca(nombre) {
   return String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
