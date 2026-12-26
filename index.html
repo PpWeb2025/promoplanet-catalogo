@@ -3039,7 +3039,9 @@ function setMarca(id) {
 // Nombre de marca a dirección (/marca/victorinox-swiss-army). Es la misma cuenta que hace el servidor.
 // Marcas con banner en /banners-marcas/slug-compu.webp (1640x410) y slug-celular.webp (1080x540).
 // Las demás muestran el logo.
-const MARCAS_CON_BANNER = new Set(['bagsmart', 'bubba', 'cardon']);
+const MARCAS_CON_BANNER = new Set([
+  'bagsmart', 'bubba', 'cardon', 'coleman', 'contigo', 'gato', 'herschel', 'hidrago', 'hummer', 'hunter', 'jbl', 'kingtech', 'klean-kanteen', 'leaf-county', 'logi', 'moleskine', 'nautica', 'nomawalk', 'oster', 'pampero', 'parker', 'poncho-pampa', 'prodir', 'quiksilver', 'reebok', 'reuseme', 'slazenger', 'wagner',
+]);
 // Si se reemplaza el banner de una marca, subir su versión para que nadie vea el anterior guardado.
 const BANNER_VERSION = { cardon: 3 };
 
