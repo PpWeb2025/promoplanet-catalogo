@@ -66,6 +66,21 @@ const REDIRECTS_301 = {
   '/product/350540/cuaderno-bioy': '/categoria/escritorio-y-oficina',
   // Carpeta de logos sin archivo: Google la tomaba como URL desde el JS de index.html y clientes.html (noviembre 2026)
   '/logos-clientes':          '/clientes',
+  // Direcciones viejas detectadas en Search Console (diciembre 2026)
+  '/quienes-somos':           '/',
+  '/eco-choice-eco-bolsas':   '/categoria/bolsos-y-mochilas',
+  '/boligrafo-parker-im':     '/marca/parker',
+  '/outdoor-parrilla':        '/categoria/outdoors-y-fitness',
+  // Fichas borradas del admin que Google todavía pedía (diciembre 2026). No se sabe su categoría: van al inicio.
+  '/producto/PP026':          '/',
+  '/producto/PP362':          '/',
+  '/producto/PP-469':         '/',
+  '/producto/PP-428':         '/',
+  '/producto/PP-573':         '/',
+  '/producto/PP368':          '/',
+  '/producto/PP-451':         '/',
+  '/producto/PP116':          '/',
+  '/producto/PP-424':         '/',
 };
 
 // Slugs del sitio anterior sin equivalente en el mapa: /algo-g123, /es-ar/algo-g123r, /catalogo/algo-g123.
@@ -361,7 +376,14 @@ app.get('/producto/:codigo', async (req, res) => {
     const p = await getProductoByCodigo(req.params.codigo);
     // Los productos en borrador solo se ven con la sesión de administración; el resto recibe 404.
     const esAdmin = !!(req.session && req.session.admin === true);
-    if (!p || (p.estado !== 'publicado' && !esAdmin)) return render404(res);
+    if (!p) return render404(res);
+    // Ficha en borrador: redirección temporal (302) a su categoría, para que Google no la tome como página rota.
+    // Es temporal a propósito: el día que se publica, la ficha vuelve a verse sola, sin tocar nada.
+    if (p.estado !== 'publicado' && !esAdmin) {
+      const landingCat = LANDINGS.find(l => l.tipo === 'categoria' && l.filtro === p.categoria);
+      res.set('Cache-Control', 'no-cache');
+      return res.redirect(302, landingCat ? `/categoria/${landingCat.slug}` : '/');
+    }
     const title = escapeAttr(`${p.nombre} — PromoPlanet`);
     const rawDesc = (p.descripcion || '').replace(/\n/g, ' ').trim();
     const genericDesc = 'Catálogo de productos promocionales personalizados para empresas. Drinkware, indumentaria, tecnología, packaging y más. Entregas en CABA y GBA.';
