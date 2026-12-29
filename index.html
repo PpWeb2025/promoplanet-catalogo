@@ -723,6 +723,8 @@
   }
   .cats-search-bar .search-wrap { max-width: 600px; margin: 0 auto; }
   .cats-search-bar .search-wrap input { background: var(--blanco); border-color: var(--celeste); }
+  /* Inicio: categorías primero, después marcas, áreas y ocasiones */
+  .cats-section .cats-grid { margin-bottom: 2.25rem; }
   .section-title { font-family: 'DM Serif Display', serif; font-size: 1.6rem; color: var(--azul); margin-bottom: 0.3rem; }
   .section-sub { color: var(--texto-suave); font-size: 0.9rem; }
   /* Grilla de categorías: una foto de estudio por categoría, con el nombre en una etiqueta blanca */
@@ -1307,9 +1309,41 @@
 })();
 </script>
 
+
+<!-- El buscador es sticky: este contenedor limita hasta dónde se mantiene fijo,
+     así se despega al terminar el catálogo y no tapa el footer. -->
+<div class="catalogo-wrap">
+<div class="cats-search-bar">
+  <div class="search-wrap">
+    <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" style="cursor:pointer" onclick="buscarYScrollear()"><circle cx="9" cy="9" r="6"/><path d="M15 15l-3.5-3.5"/></svg>
+    <input type="text" id="search-input" placeholder="Buscar producto, código..." oninput="filtrarDebounced()" onkeydown="if(event.key==='Enter'){clearTimeout(_searchTimer);filtrar();buscarYScrollear()}">
+  </div>
+  <div id="search-hint" style="display:none;font-size:0.75rem;margin-top:0.35rem;padding:0 0.25rem"></div>
+</div>
+
 <!-- CATEGORÍAS GRID -->
 <section class="cats-section" id="categorias">
   <div class="cats-inner">
+    <div class="cats-header">
+      <div class="cats-header-text">
+        <h2 class="section-title">Explorá por categoría</h2>
+        <p class="section-sub">Productos para cada momento, equipo y ocasión.</p>
+      </div>
+    </div>
+    <div class="cats-grid" id="cats-grid"></div>
+    <div class="marcas-home" id="marcas-home" style="display:none">
+      <div class="cats-header">
+        <div class="cats-header-text">
+          <h2 class="section-title">Marcas que trabajamos</h2>
+          <p class="section-sub">Elegí una marca para ver todos sus productos.</p>
+        </div>
+      </div>
+      <div class="marcas-carrusel sin-flechas" id="marcas-carrusel">
+        <button type="button" class="marcas-flecha izq" onclick="moverMarcas(-1)" aria-label="Marcas anteriores">‹</button>
+        <div class="marcas-strip" id="marcas-strip"></div>
+        <button type="button" class="marcas-flecha der" onclick="moverMarcas(1)" aria-label="Marcas siguientes">›</button>
+      </div>
+    </div>
     <div class="area-block" id="areas">
       <h2 class="section-title">¿Para qué área comprás?</h2>
       <p class="section-sub">Elegí tu sector y te mostramos los productos que más se piden.</p>
@@ -1363,39 +1397,8 @@
         </button>
       </div>
     </div>
-    <div class="marcas-home" id="marcas-home" style="display:none">
-      <div class="cats-header">
-        <div class="cats-header-text">
-          <h2 class="section-title">Marcas que trabajamos</h2>
-          <p class="section-sub">Elegí una marca para ver todos sus productos.</p>
-        </div>
-      </div>
-      <div class="marcas-carrusel sin-flechas" id="marcas-carrusel">
-        <button type="button" class="marcas-flecha izq" onclick="moverMarcas(-1)" aria-label="Marcas anteriores">‹</button>
-        <div class="marcas-strip" id="marcas-strip"></div>
-        <button type="button" class="marcas-flecha der" onclick="moverMarcas(1)" aria-label="Marcas siguientes">›</button>
-      </div>
-    </div>
-    <div class="cats-header">
-      <div class="cats-header-text">
-        <h2 class="section-title">Explorá por categoría</h2>
-        <p class="section-sub">Productos para cada momento, equipo y ocasión.</p>
-      </div>
-    </div>
-    <div class="cats-grid" id="cats-grid"></div>
   </div>
 </section>
-
-<!-- El buscador es sticky: este contenedor limita hasta dónde se mantiene fijo,
-     así se despega al terminar el catálogo y no tapa el footer. -->
-<div class="catalogo-wrap">
-<div class="cats-search-bar">
-  <div class="search-wrap">
-    <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" style="cursor:pointer" onclick="buscarYScrollear()"><circle cx="9" cy="9" r="6"/><path d="M15 15l-3.5-3.5"/></svg>
-    <input type="text" id="search-input" placeholder="Buscar producto, código..." oninput="filtrarDebounced()" onkeydown="if(event.key==='Enter'){clearTimeout(_searchTimer);filtrar();buscarYScrollear()}">
-  </div>
-  <div id="search-hint" style="display:none;font-size:0.75rem;margin-top:0.35rem;padding:0 0.25rem"></div>
-</div>
 
 <!-- MAIN CONTENT -->
 <div class="main" id="catalogo">
