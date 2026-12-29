@@ -725,45 +725,58 @@
   .cats-search-bar .search-wrap input { background: var(--blanco); border-color: var(--celeste); }
   .section-title { font-family: 'DM Serif Display', serif; font-size: 1.6rem; color: var(--azul); margin-bottom: 0.3rem; }
   .section-sub { color: var(--texto-suave); font-size: 0.9rem; }
-  .cats-grid {
-    display: flex; flex-wrap: nowrap; gap: 6px; width: 100%;
+  /* Grilla de categorías: una foto de estudio por categoría, con el nombre en una etiqueta blanca */
+  .cats-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; width: 100%; }
+  .cat-tile {
+    position: relative; display: block; width: 100%; min-width: 0;
+    aspect-ratio: 600 / 860; border: 0; padding: 0; margin: 0;
+    border-radius: 12px; overflow: hidden; cursor: pointer;
+    font: inherit; color: var(--azul); text-align: center; background: var(--c);
   }
-  .cats-grid::-webkit-scrollbar { display: none; }
-  .cat-card {
-    flex: 1 1 0; min-width: 0;
-    background: var(--blanco); border-radius: 10px;
-    padding: 0.65rem 0.35rem;
-    cursor: pointer; border: 1.5px solid var(--gris-borde);
-    transition: all 0.22s; text-align: center;
-    position: relative; overflow: hidden;
+  .cat-tile:focus-visible { outline: 3px solid var(--celeste); outline-offset: 3px; }
+  .cat-tile.cat-active { box-shadow: 0 0 0 3px var(--blanco), 0 0 0 6px var(--azul); }
+  .cat-tile-foto { position: absolute; inset: 0; display: block; }
+  .cat-tile-foto img {
+    display: block; width: 100%; height: 100%;
+    object-fit: cover; transition: transform 0.35s;
   }
-  .cat-card::after {
-    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-    background: var(--cat-color, var(--celeste));
-    transform: scaleX(0); transition: transform 0.22s;
+  .cat-tile:hover .cat-tile-foto img { transform: scale(1.05); }
+  .cat-tile-nombre {
+    position: absolute; left: 10px; right: 10px; bottom: 10px; min-height: 46px;
+    display: grid; place-items: center; background: #fff; border-radius: 7px;
+    padding: 5px 8px; font-weight: 600; font-size: 14px; line-height: 1.2;
+    overflow-wrap: break-word;
   }
-  .cat-card:hover::after { transform: scaleX(1); }
-  .cat-card:hover {
-    border-color: transparent;
-    box-shadow: 0 8px 28px rgba(0,52,113,0.11);
-    transform: translateY(-3px);
+  .cat-tile.cat-todo { background: var(--azul); }
+  .cat-todo .cat-tile-foto { inset: 20px 16px auto; width: auto; height: auto; color: #fff; text-align: left; }
+  .cat-todo-titulo { display: block; font: 400 27px/1.1 'DM Serif Display', serif; }
+  .cat-todo-flecha, .cat-solo-cel { display: none; }
+  @media (max-width: 900px) {
+    .cats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-  .cat-card.cat-active::after { transform: scaleX(1); }
-  .cat-icon-wrap {
-    width: 34px; height: 34px; border-radius: 9px;
-    background: var(--cat-bg, #f0f4f8);
-    margin: 0 auto 0.45rem;
-    display: flex; align-items: center; justify-content: center;
-    transition: all 0.22s;
+  @media (max-width: 600px) {
+    .cats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; align-items: start; }
+    .cat-tile, .cat-tile.cat-todo { aspect-ratio: auto; background: none; overflow: visible; border-radius: 0; }
+    .cat-tile.cat-active { box-shadow: none; }
+    .cat-tile-foto {
+      position: relative; inset: auto; width: 100%; height: auto;
+      aspect-ratio: 1 / 1.1; border-radius: 18px; overflow: hidden; background: var(--c);
+    }
+    .cat-tile-foto img { object-position: 50% 40%; }
+    .cat-tile.cat-active .cat-tile-foto { box-shadow: 0 0 0 2px var(--blanco), 0 0 0 4px var(--azul); }
+    .cat-tile-nombre {
+      position: static; display: block; min-height: 0; margin-top: 9px;
+      padding: 0; background: none; border-radius: 0; font-size: 13px;
+    }
+    .cat-todo .cat-tile-foto { inset: auto; width: 100%; background: var(--azul); display: grid; place-items: center; }
+    .cat-todo:hover .cat-tile-foto { background: #00234e; }
+    .cat-todo-titulo, .cat-solo-pc { display: none; }
+    .cat-todo-flecha, .cat-solo-cel { display: block; }
   }
-  .cat-icon-wrap svg { width: 17px !important; height: 17px !important; transition: stroke 0.22s; }
-  .cat-card:hover .cat-icon-wrap { background: var(--cat-color, var(--celeste)); }
-  .cat-card:hover .cat-icon-wrap svg { stroke: #fff !important; }
-  .cat-card.cat-active .cat-icon-wrap { background: var(--cat-color, var(--celeste)); }
-  .cat-card.cat-active .cat-icon-wrap svg { stroke: #fff !important; }
-  .cat-name { font-size: 0.72rem; font-weight: 600; color: var(--azul); line-height: 1.25; }
-  .cat-count { font-size: 0.68rem; color: var(--texto-suave); }
-  .cat-emoji { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .cat-tile-foto img { transition: none; }
+    .cat-tile:hover .cat-tile-foto img { transform: none; }
+  }
 
   /* ENTRADAS POR ÁREA */
   .area-block { margin-bottom: 2rem; }
@@ -927,51 +940,6 @@
     .hero { padding: 3rem 1.25rem; }
     .hero-mariposa { display: none; }
     .banda-confianza { display: none; }
-    .cats-grid {
-      display: grid !important;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      overflow-x: unset;
-      flex-wrap: unset;
-      padding: 0;
-    }
-    .cat-card {
-      flex: unset;
-      display: flex;
-      flex-direction: row;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: var(--cat-bg, #f0f4f8);
-      border: 1.5px solid transparent;
-      white-space: unset;
-      min-width: 0;
-      width: 100%;
-    }
-    .cat-card.cat-active { border-color: var(--cat-color, var(--celeste)); }
-    .cat-card:hover { transform: none; box-shadow: none; }
-    .cat-card::after { display: none; }
-    .cat-card.cat-wide { grid-column: span 1; }
-    .cat-icon-wrap { display: none; }
-    .cat-emoji {
-      display: block;
-      font-size: 1.2rem;
-      flex-shrink: 0;
-      margin-top: 1px;
-      line-height: 1;
-    }
-    .cat-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--azul);
-      white-space: normal;
-      overflow: visible;
-      text-overflow: clip;
-      line-height: 1.25;
-      word-break: break-word;
-      min-width: 0;
-    }
     .cats-search-bar { padding: 0.65rem 1.25rem; }
   }
 
@@ -2092,18 +2060,44 @@ function hexToRgba(hex, a) {
   return `rgba(${r},${g},${b},${a})`;
 }
 
+// Foto de estudio (en /categorias-fotos/) y color de fondo de cada categoría, en el orden en que se muestran
+const CAT_VISUAL = [
+  ['drinkware',       'drinkware',       '#b2cde0'],
+  ['bolsos_mochilas', 'bolsos-mochilas', '#b4bfae'],
+  ['tecnologia',      'tecnologia',      '#b9a9cf'],
+  ['escritura',       'escritura',       '#c4566b'],
+  ['escritorio',      'escritorio',      '#d8b157'],
+  ['outdoors',        'outdoors',        '#6f9c98'],
+  ['indumentaria',    'indumentaria',    '#8a97a5'],
+  ['hogar',           'hogar',           '#c98f72'],
+  ['llaveros',        'llaveros',        '#a8a66e'],
+  ['packaging',       'packaging',       '#d8c6a5'],
+  ['bienestar',       'bienestar',       '#e2bcbc'],
+];
+
 function renderCatGrid() {
   const el = document.getElementById('cats-grid');
-  el.innerHTML = CATEGORIAS.map(c => {
-    const iconSvg = c.icon.replace(/width="\d+" height="\d+"/, 'width="17" height="17"');
-    const isActive = catActiva === c.id ? 'cat-active' : '';
-    const isWide = c.nombre.length > 16 ? 'cat-wide' : '';
-    return `<div class="cat-card ${isActive} ${isWide}" style="--cat-color:${c.color};--cat-bg:${hexToRgba(c.color,0.1)}" onclick="setCatFromGrid('${c.id}')">
-      <span class="cat-emoji">${c.emoji || '📦'}</span>
-      <div class="cat-icon-wrap"><div style="color:${c.color};display:flex">${iconSvg}</div></div>
-      <div class="cat-name">${c.nombre}</div>
-    </div>`;
+  if (!el) return;
+  const visual = new Map(CAT_VISUAL.map(v => [v[0], v]));
+  const orden = [
+    ...CAT_VISUAL.map(v => CATEGORIAS.find(c => c.id === v[0])).filter(Boolean),
+    ...CATEGORIAS.filter(c => !visual.has(c.id)),
+  ];
+  const cuadros = orden.map(c => {
+    const v = visual.get(c.id);
+    const fondo = v ? v[2] : '#e6e9ee';
+    const activa = catActiva === c.id;
+    const foto = v ? `<img src="/categorias-fotos/${v[1]}.webp" alt="" width="600" height="860" loading="lazy" decoding="async">` : '';
+    return `<button type="button" class="cat-tile${activa ? ' cat-active' : ''}" aria-pressed="${activa}" style="--c:${fondo}" onclick="setCatFromGrid('${c.id}')">
+      <span class="cat-tile-foto">${foto}</span>
+      <span class="cat-tile-nombre">${c.nombre}</span>
+    </button>`;
   }).join('');
+  const todo = `<button type="button" class="cat-tile cat-todo" onclick="setCatFromGrid('todos')">
+      <span class="cat-tile-foto"><span class="cat-todo-titulo">Todo para tu marca</span><svg class="cat-todo-flecha" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      <span class="cat-tile-nombre"><span class="cat-solo-pc">Ver todo el catálogo</span><span class="cat-solo-cel">Ver todo</span></span>
+    </button>`;
+  el.innerHTML = cuadros + todo;
 }
 
 function setCatFromGrid(id) {
