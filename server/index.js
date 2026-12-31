@@ -508,16 +508,8 @@ app.get('/producto/:codigo', async (req, res) => {
       `<meta property="og:url" content="${url}">`,
       `<meta property="og:type" content="product">`,
     ].join('\n');
-    const jsonLd = {
-      '@context': 'https://schema.org',
-      '@type': 'Product',
-      name: p.nombre || '',
-      description: (p.descripcion || '').replace(/\n/g, ' ').slice(0, 500),
-      sku: p.codigo || '',
-      image,
-    };
-    if (marcaNombre) jsonLd.brand = { '@type': 'Brand', name: marcaNombre };
-    const jsonLdScript = `<script type="application/ld+json">\n${JSON.stringify(jsonLd, null, 2)}\n</script>`;
+    // Sin datos estructurados de tipo Product: Google los marca como error crítico si no llevan precio
+    // (offers) ni opiniones, y la web no publica precios. Aviso de Search Console del 31/12/2026.
     const seccionFicha = buildProductoSection(p, fotoId, { relacionados, marcaNombre });
     const conHero = HERO_RE.test(baseHtml);
     res.set('Cache-Control', 'no-cache');
@@ -532,7 +524,6 @@ app.get('/producto/:codigo', async (req, res) => {
         .replace(HERO_RE, () => `<!-- FICHA DE PRODUCTO -->\n${seccionFicha}\n`)
         // Si algún día cambia el encabezado del inicio y no se encuentra, la ficha va al final como antes.
         .replace('<!-- LANDING SEO SECTION -->', () => (conHero ? '' : seccionFicha))
-        .replace('</head>', () => `${jsonLdScript}\n</head>`)
     );
   } catch (err) {
     console.error('Producto render error:', err);
