@@ -335,37 +335,119 @@ const CATEGORIA_NOMBRES = {
 // Contenido de la ficha dentro del HTML (nombre, descripción, datos y foto), para que Google lo lea sin ejecutar JavaScript.
 // Usa el mismo contenedor #landing-seo que las categorías: el catálogo lo oculta solo cuando se navega a otra URL.
 // Solo incluye campos públicos del producto.
-function buildProductoSection(p, fotoId) {
+// Productos de la misma categoría para la ficha: los vecinos por orden de alta (antes y después),
+// así cada ficha enlaza a otras distintas y todas reciben enlaces de alguna.
+function elegirRelacionados(p, todos, max = 8) {
+  const misma = todos.filter(x => x.categoria === p.categoria && x.codigo).sort((a, b) => a.id - b.id);
+  const i = misma.findIndex(x => x.codigo === p.codigo);
+  if (i < 0) return misma.slice(0, max);
+  const out = [];
+  for (let d = 1; out.length < max && d < misma.length; d++) {
+    const sig = misma[(i + d) % misma.length];
+    if (sig.codigo !== p.codigo && !out.includes(sig)) out.push(sig);
+    if (out.length >= max) break;
+    const ant = misma[(i - d + misma.length) % misma.length];
+    if (ant.codigo !== p.codigo && !out.includes(ant)) out.push(ant);
+  }
+  return out;
+}
+
+// Ficha de producto en el HTML que recibe Google: ocupa el lugar del encabezado azul del inicio,
+// con foto, nombre, descripción, datos y otros productos de la misma categoría.
+// Antes el contenido propio iba al final en letra chica y Google veía las fichas casi iguales entre sí.
+// El encabezado azul del inicio (desde el comentario HERO hasta su </section>).
+const HERO_RE = /<!-- HERO -->\s*<section class="hero">[\s\S]*?<\/section>/;
+
+function fotoUrl(fotoId, w) {
+  if (!fotoId) return '';
+  if (fotoId.startsWith('http') || fotoId.startsWith('/')) return fotoId;
+  return `/api/drive/imagen/${fotoId}?w=${w}&fmt=webp`;
+}
+
+function buildProductoSection(p, fotoId, { relacionados = [], marcaNombre = '' } = {}) {
   const lineas = String(p.descripcion || '').split('\n').map(s => s.trim()).filter(Boolean);
-  const datos = [];
-  // Se quita el punto final de cada dato, porque se unen con ". " y algunos ya vienen con punto.
+  // Se quita el punto final de cada dato, porque algunos ya vienen con punto.
   const limpio = v => String(v || '').trim().replace(/[.\s]+$/, '');
-  if (limpio(p.material)) datos.push(`Material: ${escapeHtml(limpio(p.material))}`);
-  if (limpio(p.medidas)) datos.push(`Medidas: ${escapeHtml(limpio(p.medidas))}`);
-  if (limpio(p.colores)) datos.push(`Colores: ${escapeHtml(limpio(p.colores))}`);
-  if (Number(p.minimo) > 0) datos.push(`Pedido mínimo: ${Number(p.minimo)} unidades`);
+  const datos = [];
+  if (limpio(p.material)) datos.push(['Material', escapeHtml(limpio(p.material))]);
+  if (limpio(p.medidas)) datos.push(['Medidas', escapeHtml(limpio(p.medidas))]);
+  if (limpio(p.colores)) datos.push(['Colores', escapeHtml(limpio(p.colores))]);
+  if (Number(p.minimo) > 0) datos.push(['Pedido mínimo', `${Number(p.minimo)} unidades`]);
 
-  const categoriaNombre = CATEGORIA_NOMBRES[p.categoria];
+  const categoriaNombre = CATEGORIA_NOMBRES[p.categoria] || '';
   const landing = LANDINGS.find(l => l.tipo === 'categoria' && l.filtro === p.categoria);
-  let categoria = '';
-  if (categoriaNombre) {
-    categoria = landing
-      ? ` Categoría: <a href="/categoria/${landing.slug}">${escapeHtml(categoriaNombre)}</a>.`
-      : ` Categoría: ${escapeHtml(categoriaNombre)}.`;
+  const catHref = landing ? `/categoria/${landing.slug}` : '';
+  const catLink = categoriaNombre
+    ? (catHref ? `<a href="${catHref}">${escapeHtml(categoriaNombre)}</a>` : escapeHtml(categoriaNombre))
+    : '';
+
+  // Galería: foto principal y miniaturas (las fotos que tenga el producto, hasta 6).
+  const fotos = parseArray(p.fotos).filter(Boolean).slice(0, 6);
+  if (!fotos.length && fotoId) fotos.push(fotoId);
+  let galeria = '<div class="ficha-foto-main"><span class="ficha-sin-foto" aria-hidden="true">📦</span></div>';
+  if (fotos.length) {
+    const alt = escapeAttr(p.nombre);
+    galeria = `<div class="ficha-foto-main"><img id="ficha-img" src="${escapeAttr(fotoUrl(fotos[0], 800))}" alt="${alt}" width="800" height="800" fetchpriority="high"></div>`;
+    if (fotos.length > 1) {
+      galeria += `\n        <div class="ficha-thumbs">${fotos.map((f, i) =>
+        `<button type="button" class="ficha-thumb${i === 0 ? ' active' : ''}" data-src="${escapeAttr(fotoUrl(f, 800))}" aria-label="Foto ${i + 1}"><img src="${escapeAttr(fotoUrl(f, 200))}" alt="${alt} ${i + 1}" width="64" height="64" loading="lazy"></button>`
+      ).join('')}</div>`;
+    }
   }
 
-  let foto = '';
-  if (fotoId) {
-    const src = fotoId.startsWith('http') || fotoId.startsWith('/') ? fotoId : `/api/drive/imagen/${fotoId}?w=400&fmt=webp`;
-    foto = `    <img src="${escapeAttr(src)}" alt="${escapeAttr(p.nombre)}" width="200" loading="lazy" style="display:block;width:200px;max-width:100%;height:auto;margin:0.75rem 0;border-radius:8px">\n`;
+  const chips = [];
+  if (categoriaNombre) chips.push(catHref ? `<a class="badge tag-cat" href="${catHref}">${escapeHtml(categoriaNombre)}</a>` : `<span class="badge tag-cat">${escapeHtml(categoriaNombre)}</span>`);
+  if (Number(p.minimo) > 0) chips.push(`<span class="badge tag-min">Mín. ${Number(p.minimo)} unidades</span>`);
+
+  const lineaCodigo = [`Código: ${escapeHtml(p.codigo)}`];
+  if (marcaNombre) lineaCodigo.push(`Marca: <a href="/marca/${slugMarca(marcaNombre)}">${escapeHtml(marcaNombre)}</a>`);
+
+  const migas = [`<a href="/">Inicio</a>`];
+  if (catLink) migas.push(catLink);
+  migas.push(`<span>${escapeHtml(p.nombre)}</span>`);
+
+  const desc = lineas.map(l => `<p>${escapeHtml(l)}</p>`).join('\n          ');
+  const specs = datos.map(([k, v]) => `<div class="spec-item"><div class="spec-label">${k}</div><div class="spec-val">${v}</div></div>`).join('\n          ');
+
+  let otros = '';
+  if (relacionados.length) {
+    const cards = relacionados.map(r => {
+      const f = parseArray(r.fotos).filter(Boolean)[0];
+      const img = f ? `<img src="${escapeAttr(fotoUrl(f, 400))}" alt="${escapeAttr(r.nombre)}" width="400" height="300" loading="lazy">` : '<span aria-hidden="true">📦</span>';
+      return `      <li><a class="mp-parecido" href="/producto/${encodeURIComponent(r.codigo)}"><div class="mp-parecido-img">${img}</div><div class="mp-parecido-nombre">${escapeHtml(r.nombre)}</div><div class="mp-parecido-cod">Cód. ${escapeHtml(r.codigo)}</div></a></li>`;
+    }).join('\n');
+    const verTodos = catHref ? `<a href="${catHref}">Ver todos →</a>` : '';
+    otros = `
+    <div class="ficha-otros">
+      <div class="ficha-otros-head"><h2>Otros productos de ${escapeHtml(categoriaNombre || 'la misma categoría')}</h2>${verTodos}</div>
+      <ul class="ficha-otros-grid">
+${cards}
+      </ul>
+    </div>`;
   }
 
-  const parrafos = lineas.map(l => `    <p>${escapeHtml(l)}</p>\n`).join('');
-  const lineaDatos = datos.length ? `    <p>${datos.join('. ')}.</p>\n` : '';
-  return `<section id="landing-seo" data-tipo="producto" data-filtro="${escapeAttr(p.codigo)}">
-  <div class="landing-intro">
-    <h1>${escapeHtml(p.nombre)}</h1>
-${parrafos}${foto}${lineaDatos}    <p>Código: ${escapeHtml(p.codigo)}.${categoria}</p>
+  return `<section id="landing-seo" class="ficha" data-tipo="producto" data-filtro="${escapeAttr(p.codigo)}">
+  <div class="ficha-wrap">
+    <div class="ficha-migas">${migas.join(' <span aria-hidden="true">/</span> ')}</div>
+    <div class="ficha-card">
+      <div class="ficha-galeria">
+        ${galeria}
+      </div>
+      <div class="ficha-info">
+        <div class="ficha-chips">${chips.join('')}</div>
+        <h1>${escapeHtml(p.nombre)}</h1>
+        <p class="ficha-cod">${lineaCodigo.join(' · ')}</p>
+        <div class="ficha-desc">
+          ${desc}
+        </div>
+        <div class="ficha-specs">
+          ${specs}
+        </div>
+        <div class="ficha-acciones">
+          <button type="button" class="btn-primary ficha-cotizar" data-codigo="${escapeAttr(p.codigo)}">Agregar a mi cotización</button>
+        </div>
+      </div>
+    </div>${otros}
   </div>
 </section>`;
 }
@@ -398,6 +480,12 @@ app.get('/producto/:codigo', async (req, res) => {
     }
     const metaDesc = escapeAttr(truncDesc || genericDesc);
     const fotoId = Array.isArray(p.fotos) && p.fotos[0];
+    // Otros productos publicados de la misma categoría, para enlazarlos desde la ficha.
+    let relacionados = [];
+    try {
+      const publicados = await getProductos({ soloPublicados: true, cat: p.categoria });
+      relacionados = elegirRelacionados(p, publicados);
+    } catch (e) { relacionados = []; }
     // Marca real del producto (Quiksilver, Nautica, etc.), si tiene; si no, no se declara marca.
     let marcaNombre = '';
     if (p.marca_id) {
@@ -430,6 +518,8 @@ app.get('/producto/:codigo', async (req, res) => {
     };
     if (marcaNombre) jsonLd.brand = { '@type': 'Brand', name: marcaNombre };
     const jsonLdScript = `<script type="application/ld+json">\n${JSON.stringify(jsonLd, null, 2)}\n</script>`;
+    const seccionFicha = buildProductoSection(p, fotoId, { relacionados, marcaNombre });
+    const conHero = HERO_RE.test(baseHtml);
     res.set('Cache-Control', 'no-cache');
     // Los reemplazos usan funciones para que un "$" dentro de la descripción no se interprete como patrón de replace().
     res.send(
@@ -439,7 +529,9 @@ app.get('/producto/:codigo', async (req, res) => {
         .replace('<link rel="canonical" href="https://promoplanet.ar/">', () => `<link rel="canonical" href="${url}">`)
         .replace('<h1>Productos promocionales<br>para equipos que <em>importan</em></h1>',
           '<p class="hero-h1-home">Productos promocionales<br>para equipos que <em>importan</em></p>')
-        .replace('<!-- LANDING SEO SECTION -->', () => buildProductoSection(p, fotoId))
+        .replace(HERO_RE, () => `<!-- FICHA DE PRODUCTO -->\n${seccionFicha}\n`)
+        // Si algún día cambia el encabezado del inicio y no se encuentra, la ficha va al final como antes.
+        .replace('<!-- LANDING SEO SECTION -->', () => (conHero ? '' : seccionFicha))
         .replace('</head>', () => `${jsonLdScript}\n</head>`)
     );
   } catch (err) {
