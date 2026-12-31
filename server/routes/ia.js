@@ -639,6 +639,33 @@ const ESQUEMA_CATEGORIA = {
 // Si la respuesta de la IA no trae una categoría válida, hace un segundo intento
 // con una respuesta restringida a los ID de la lista. Si también falla, queda
 // vacía y el admin avisa para que se elija a mano.
+// Eventos solo para material de ferias y congresos: bolsas, escritura, gorras y remeras,
+// llaveros y credenciales, vasos reutilizables, paraguas y bolsas de packaging.
+const SUBCAT_EVENTO = {
+  bolsos_mochilas: ['Tote bags y bolsas'],
+  drinkware:       ['Vasos reutilizables'],
+  escritura:       SUBCATEGORIAS.escritura,
+  indumentaria:    ['Gorras', 'Remeras y chombas'],
+  llaveros:        SUBCATEGORIAS.llaveros,
+  outdoors:        ['Paraguas'],
+  packaging:       ['Bolsas', 'Stickers'],
+};
+const MAX_OCASIONES = 3;
+
+// Se llama después de resolver la categoría: saca "evento" si el producto no es material
+// de eventos y deja como máximo tres ocasiones, en el orden que propuso la IA.
+function ajustarOcasiones(datos) {
+  let lista = Array.isArray(datos.ocasiones) ? datos.ocasiones : [];
+  const permitidas = SUBCAT_EVENTO[datos.categoria] || [];
+  if (!permitidas.includes(datos.subcategoria)) lista = lista.filter(o => o !== 'evento');
+  if (lista.length > MAX_OCASIONES && lista.includes('evento')) {
+    // Al recortar, Eventos se queda: es la ocasión más específica de este material.
+    const otras = lista.filter(o => o !== 'evento').slice(0, MAX_OCASIONES - 1);
+    lista = lista.filter(o => o === 'evento' || otras.includes(o));
+  }
+  datos.ocasiones = lista.slice(0, MAX_OCASIONES);
+}
+
 async function resolverCategoria(ai, datos, partesExtra = []) {
   let categoria = normalizarCategoria(datos.categoria);
   let subcategoria = normalizarSubcategoria(categoria, datos.subcategoria);
@@ -959,7 +986,7 @@ Solo de esta lista y solo con respaldo en la información: tinta_azul o tinta_ne
 
 ## Destinatarios y ocasiones
 Destinatarios: colaborador y cliente en casi todo lo de uso cotidiano; directivo solo si es caro, de marca reconocida o de presentación premium.
-Ocasiones (de una a tres): onboarding (kits de bienvenida y uso diario), capacitacion (cuadernos, bolígrafos, jarros), reconocimiento (productos de más valor o personales), evento (bolsas, gorras, bolígrafos, credenciales, llaveros), fechas (Navidad, Día de la Madre o del Padre: sets, cocina, hogar, drinkware, tecnología).
+Ocasiones (de una a tres): onboarding (kits de bienvenida y uso diario), capacitacion (cuadernos, bolígrafos, jarros), reconocimiento (productos de más valor o personales), evento (solo material para ferias y congresos: tote bags, gorras, remeras, bolígrafos, credenciales, llaveros, vasos reutilizables; nunca mugs, botellas, termos, cajas ni bolsos), fechas (Navidad, Día de la Madre o del Padre: sets, cocina, hogar, drinkware, tecnología).
 
 ## Información del proveedor
 ${contenidoFuente}
@@ -1003,6 +1030,7 @@ ${contenidoFuente}
     json.descripcion = ponerNombreEnDescripcion(limpiarDescripcion(json.descripcion), json.nombre, nombrePropuesto, marcas);
     json.colores = coloresDeVariantes(contenidoFuente) || formatearColores(json.colores);
     await resolverCategoria(ai, json);
+    ajustarOcasiones(json);
     validarBadges(json, contenidoFuente);
     json.precio_guia = calcularPrecioGuia(json.precio, proveedor, contenidoFuente);
     if (json.precio && json.precio.valor != null && !json.precio_guia) {
