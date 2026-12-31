@@ -650,14 +650,23 @@ const SUBCAT_EVENTO = {
   outdoors:        ['Paraguas'],
   packaging:       ['Bolsas', 'Stickers'],
 };
+// Onboarding es el regalo para quien empieza a trabajar: no van mates, sets materos ni materas.
+const SUBCAT_SIN_ONBOARDING = {
+  bolsos_mochilas: ['Materas y bolsos materos'],
+  drinkware:       ['Mates y accesorios'],
+};
 const MAX_OCASIONES = 3;
 
 // Se llama después de resolver la categoría: saca "evento" si el producto no es material
-// de eventos y deja como máximo tres ocasiones, en el orden que propuso la IA.
+// de eventos, saca "onboarding" de mates y materas y deja como máximo tres ocasiones, en el orden que propuso la IA.
 function ajustarOcasiones(datos) {
   let lista = Array.isArray(datos.ocasiones) ? datos.ocasiones : [];
   const permitidas = SUBCAT_EVENTO[datos.categoria] || [];
   if (!permitidas.includes(datos.subcategoria)) lista = lista.filter(o => o !== 'evento');
+  if ((SUBCAT_SIN_ONBOARDING[datos.categoria] || []).includes(datos.subcategoria)) {
+    lista = lista.filter(o => o !== 'onboarding');
+    if (!lista.length) lista = ['reconocimiento', 'fechas'];
+  }
   if (lista.length > MAX_OCASIONES && lista.includes('evento')) {
     // Al recortar, Eventos se queda: es la ocasión más específica de este material.
     const otras = lista.filter(o => o !== 'evento').slice(0, MAX_OCASIONES - 1);
@@ -986,7 +995,7 @@ Solo de esta lista y solo con respaldo en la información: tinta_azul o tinta_ne
 
 ## Destinatarios y ocasiones
 Destinatarios: colaborador y cliente en casi todo lo de uso cotidiano; directivo solo si es caro, de marca reconocida o de presentación premium.
-Ocasiones (de una a tres): onboarding (kits de bienvenida y uso diario), capacitacion (cuadernos, bolígrafos, jarros), reconocimiento (productos de más valor o personales), evento (solo material para ferias y congresos: tote bags, gorras, remeras, bolígrafos, credenciales, llaveros, vasos reutilizables; nunca mugs, botellas, termos, cajas ni bolsos), fechas (Navidad, Día de la Madre o del Padre: sets, cocina, hogar, drinkware, tecnología).
+Ocasiones (de una a tres): onboarding (regalo de bienvenida para quien empieza a trabajar en la empresa: cuadernos, bolígrafos, botellas, jarros, mochilas y tecnología de uso diario; nunca mates, bombillas, sets materos ni materas), capacitacion (cuadernos, bolígrafos, jarros), reconocimiento (productos de más valor o personales), evento (solo material para ferias y congresos: tote bags, gorras, remeras, bolígrafos, credenciales, llaveros, vasos reutilizables; nunca mugs, botellas, termos, cajas ni bolsos), fechas (Navidad, Día de la Madre o del Padre: sets, cocina, hogar, drinkware, tecnología).
 
 ## Información del proveedor
 ${contenidoFuente}
